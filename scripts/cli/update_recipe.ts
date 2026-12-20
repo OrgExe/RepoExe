@@ -754,11 +754,11 @@ export function updateRecipeContent(
   return updateDirectObjectProperties(content, recipeRootBraceIdx, newVersion, 'recipe', options);
 }
 
-export async function updateRecipe(
+export function updateRecipe(
   pkg: string,
   newVersion: string,
   options: UpdateRecipeOptions = {},
-): Promise<void> {
+): void {
   const recipePath = resolve('pkg', pkg, 'recipe.ts');
   if (!existsSync(recipePath)) {
     console.error(`Error: Recipe at ${recipePath} does not exist.`);
@@ -797,7 +797,7 @@ if (import.meta.main) {
       );
       process.exit(1);
     }
-    await updateRecipe(positional[0], positional[1], options);
+    updateRecipe(positional[0], positional[1], options);
   } else {
     console.error(
       'Usage: bun run scripts/cli/update_recipe.ts [--revbump] <pkg> [<new_version>] [--ref <ref>] [--source <url>] [--sha256 <hash>]',

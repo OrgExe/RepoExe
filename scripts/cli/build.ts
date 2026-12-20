@@ -2264,7 +2264,6 @@ export function executeTest(
           ensureTreeRemovable(isolatedTempPrefix);
           rmSync(isolatedTempPrefix, { recursive: true, force: true });
         } catch {}
-        isolatedTempPrefix = null;
       }
       throw extractErr;
     }
@@ -2392,7 +2391,6 @@ export function executeTest(
         ensureTreeRemovable(isolatedTempPrefix);
         rmSync(isolatedTempPrefix, { recursive: true, force: true });
       } catch {}
-      isolatedTempPrefix = null;
     }
   }
 }
@@ -2801,7 +2799,7 @@ async function main(): Promise<void> {
             cleanupStagingDirs(destdir);
           } catch (cleanErr) {
             console.warn(
-              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${cleanErr}`,
+              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${String(cleanErr)}`,
             );
           }
           continue;
@@ -2982,7 +2980,7 @@ async function main(): Promise<void> {
             cleanupStagingDirs(destdir);
           } catch (cleanErr) {
             console.warn(
-              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${cleanErr}`,
+              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${String(cleanErr)}`,
             );
           }
           if (packCompleted) {
@@ -2990,7 +2988,7 @@ async function main(): Promise<void> {
               cleanupPackageOutputs(recipe, outputDir);
             } catch (cleanErr) {
               console.warn(
-                `::warning:: Failed to cleanup package outputs for ${recipe.name}: ${cleanErr}`,
+                `::warning:: Failed to cleanup package outputs for ${recipe.name}: ${String(cleanErr)}`,
               );
             }
           }
@@ -3139,14 +3137,14 @@ async function main(): Promise<void> {
             cleanupStagingDirs(destdir);
           } catch (cleanErr) {
             console.warn(
-              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${cleanErr}`,
+              `::warning:: Failed to cleanup staging dirs for ${recipe.name}: ${String(cleanErr)}`,
             );
           }
           try {
             cleanupPackageOutputs(recipe, outputDir);
           } catch (cleanErr) {
             console.warn(
-              `::warning:: Failed to cleanup package outputs for ${recipe.name}: ${cleanErr}`,
+              `::warning:: Failed to cleanup package outputs for ${recipe.name}: ${String(cleanErr)}`,
             );
           }
         }
@@ -3166,5 +3164,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main();
+  void main();
 }

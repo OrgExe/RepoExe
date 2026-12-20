@@ -1216,7 +1216,9 @@ function acquirePrefixLock(prefix: string, timeoutMs = 60000): () => void {
         }
 
         if (Date.now() - start > timeoutMs) {
-          throw new Error(`Timed out waiting for prefix lock on ${prefix} after ${timeoutMs}ms`);
+          throw new Error(`Timed out waiting for prefix lock on ${prefix} after ${timeoutMs}ms`, {
+            cause: e,
+          });
         }
         Bun.sleepSync(50);
       } else {
@@ -1496,6 +1498,7 @@ export function installDebsToPrefix(
           }
           throw new Error(
             `Cannot install '${pkgName}': cannot inspect destination directory '${dir}'.`,
+            { cause: e },
           );
         }
         return result;

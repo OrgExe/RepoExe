@@ -28,10 +28,10 @@ const tmpBase = process.env.TMPDIR || tmpdir();
 const testDir = join(tmpBase, 'repoexe-hook-test-' + Date.now());
 
 describe('pre-commit and postinstall hooks', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     mkdirSync(join(testDir, '.git', 'hooks'), { recursive: true });
     // Write fake HEAD
-    Bun.write(join(testDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    await Bun.write(join(testDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   });
 
   afterAll(() => {

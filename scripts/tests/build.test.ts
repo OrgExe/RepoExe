@@ -142,7 +142,7 @@ describe('build CLI helpers', (): void => {
       version: '1.0.0',
       formats: ['deb'], // invalid, should be apt
     };
-    expect(executePack(recipe, 'pkg/bad-fmt', testDest, testOut)).rejects.toThrow(
+    await expect(executePack(recipe, 'pkg/bad-fmt', testDest, testOut)).rejects.toThrow(
       'Unsupported package format',
     );
     rmSync(testDest, { recursive: true, force: true });

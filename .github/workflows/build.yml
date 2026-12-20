@@ -79,7 +79,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.5.0
           token: ${{ github.token }}
 
       - name: Install Dependencies
@@ -150,18 +150,80 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.5.0
           token: ${{ github.token }}
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile --silent
 
-      - name: Code Quality & Health Audit
-        run: |
-          bun fmt --check
-          bun check
-          bun run lint:check
-          bun run audit
+      - name: Lint
+        run: bun lint
+
+  check:
+    name: Type Check
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          token: ${{ github.token }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --silent
+
+      - name: Type Check
+        run: bun check
+
+  format:
+    name: Format Check
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          token: ${{ github.token }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --silent
+
+      - name: Check Formatting
+        run: bun fmt --check
+
+  audit:
+    name: Recipe Audit & Actionlint
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          token: ${{ github.token }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --silent
+
+      - name: Health Audit
+        run: bun run audit
 
       - name: Cache Actionlint Binary
         uses: actions/cache@v6
@@ -191,7 +253,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.5.0
           token: ${{ github.token }}
 
       - name: Install Dependencies
@@ -289,7 +351,7 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
-    needs: [generate-matrix, lint-audit, test-suite]
+    needs: [generate-matrix, lint-audit, check, format, audit, test-suite]
     if: >-
       ${{ !inputs.skip_build
       && needs.generate-matrix.outputs.skip_build != 'true'
@@ -638,8 +700,8 @@ jobs:
 
   publish-site:
     name: Index & Release Publish
-    needs: [generate-matrix, lint-audit, test-suite, build]
-    if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
+    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build]
+    if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
       group: release-inventory-publish
       cancel-in-progress: false
@@ -667,7 +729,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.5.0
           token: ${{ github.token }}
 
       - name: Install Build Tools & GPG
@@ -771,7 +833,7 @@ jobs:
 
   build-gate:
     name: Build Verification
-    needs: [generate-matrix, lint-audit, test-suite, upload-test, build]
+    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, upload-test, build]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
@@ -785,12 +847,18 @@ jobs:
         env:
           RES_MATRIX: ${{ needs.generate-matrix.result }}
           RES_LINT: ${{ needs.lint-audit.result }}
+          RES_CHECK: ${{ needs.check.result }}
+          RES_FORMAT: ${{ needs.format.result }}
+          RES_AUDIT: ${{ needs.audit.result }}
           RES_TEST: ${{ needs.test-suite.result }}
           RES_UPLOAD: ${{ needs.upload-test.result }}
           RES_BUILD: ${{ needs.build.result }}
         run: |
           echo "Matrix:      ${RES_MATRIX}"
           echo "Lint Audit:  ${RES_LINT}"
+          echo "Type Check:  ${RES_CHECK}"
+          echo "Format:      ${RES_FORMAT}"
+          echo "Audit:       ${RES_AUDIT}"
           echo "Test Suite:  ${RES_TEST}"
           echo "Upload Test: ${RES_UPLOAD}"
           echo "Build:       ${RES_BUILD}"
@@ -800,6 +868,9 @@ jobs:
           for name_res in \
             "generate-matrix:${RES_MATRIX}" \
             "lint-audit:${RES_LINT}" \
+            "check:${RES_CHECK}" \
+            "format:${RES_FORMAT}" \
+            "audit:${RES_AUDIT}" \
             "test-suite:${RES_TEST}" \
             "upload-test:${RES_UPLOAD}" \
             "build:${RES_BUILD}"; do

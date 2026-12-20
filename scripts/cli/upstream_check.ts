@@ -79,7 +79,9 @@ export async function fetchGithubRelease(
       );
     }
   } catch (err) {
-    console.error(`[upstream_check] GitHub release check error for ${owner}/${repo}: ${err}`);
+    console.error(
+      `[upstream_check] GitHub release check error for ${owner}/${repo}: ${String(err)}`,
+    );
   }
   return null;
 }
@@ -124,7 +126,7 @@ export async function fetchGithubTag(
       );
     }
   } catch (err) {
-    console.error(`[upstream_check] GitHub tag check error for ${owner}/${repo}: ${err}`);
+    console.error(`[upstream_check] GitHub tag check error for ${owner}/${repo}: ${String(err)}`);
   }
   return null;
 }
@@ -170,7 +172,7 @@ export async function fetchGitlabVersion(
       return versions[versions.length - 1];
     }
   } catch (err) {
-    console.error(`[upstream_check] GitLab ${mode} check error for ${projectPath}: ${err}`);
+    console.error(`[upstream_check] GitLab ${mode} check error for ${projectPath}: ${String(err)}`);
   }
   return null;
 }
@@ -204,7 +206,7 @@ export async function fetchNpmVersion(
     }
     return result;
   } catch (err) {
-    console.error(`[upstream_check] npm check error for ${pkgName}@${tag}: ${err}`);
+    console.error(`[upstream_check] npm check error for ${pkgName}@${tag}: ${String(err)}`);
     return null;
   }
 }
@@ -239,7 +241,7 @@ export async function fetchPypiVersion(
     }
     return data.info?.version || null;
   } catch (err) {
-    console.error(`[upstream_check] PyPI check error for ${pkgName}: ${err}`);
+    console.error(`[upstream_check] PyPI check error for ${pkgName}: ${String(err)}`);
     return null;
   }
 }
@@ -269,7 +271,7 @@ export async function fetchCratesVersion(
       null
     );
   } catch (err) {
-    console.error(`[upstream_check] crates.io check error for ${crateName}: ${err}`);
+    console.error(`[upstream_check] crates.io check error for ${crateName}: ${String(err)}`);
     return null;
   }
 }
@@ -299,7 +301,7 @@ export async function fetchRepologyVersion(
       return newest[newest.length - 1];
     }
   } catch (err) {
-    console.error(`[upstream_check] Repology check error for ${projectName}: ${err}`);
+    console.error(`[upstream_check] Repology check error for ${projectName}: ${String(err)}`);
   }
   return null;
 }
@@ -632,5 +634,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main();
+  void main();
 }

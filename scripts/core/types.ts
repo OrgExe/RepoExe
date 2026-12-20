@@ -48,7 +48,7 @@ export interface SubpackageDefinition {
   auto?: 'dev' | 'doc' | 'static';
   type?: 'auto:dev' | 'auto:doc' | 'auto:static';
   deps?: string[];
-  parent_dep?: 'exact' | 'same-version' | 'none' | string;
+  parent_dep?: 'exact' | 'same-version' | 'none' | (string & {});
   recommends?: string[];
   suggests?: string[];
   conflicts?: string[];
@@ -108,7 +108,7 @@ export interface RecipeDefinition {
   heavy_build?: boolean;
   cache?: boolean;
   auto_update?: boolean;
-  update_strategy?: UpdateStrategy | string | null;
+  update_strategy?: UpdateStrategy | (string & {}) | null;
   update_config?: UpdateConfig;
   version_scheme?: VersionScheme;
   custom_update_cmd?: string | null;
@@ -120,7 +120,7 @@ export interface RecipeDefinition {
   vars?: Record<string, string>;
   env?: Record<string, string>;
   toolchains?: Record<string, string>;
-  ndk?: '30' | '23c' | string;
+  ndk?: '30' | '23c' | (string & {});
 }
 
 export function defineRecipe(definition: RecipeDefinition): RecipeDefinition {
@@ -223,6 +223,6 @@ export interface PackageRecipe {
   env: Record<string, string>;
   toolchains: Record<string, string>;
   state_hash: string;
-  ndk?: '30' | '23c' | string;
+  ndk?: '30' | '23c' | (string & {});
   producer_arch?: string;
 }

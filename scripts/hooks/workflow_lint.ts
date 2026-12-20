@@ -317,7 +317,7 @@ export function resolveStaticMatrixExpression(expr: string, strategy: unknown): 
       remaining.length > 0 ? resolvePath(row, remaining) : row,
     );
     const stringValues = resolvedValues.map((v): string =>
-      v === null || v === undefined ? '' : String(v),
+      v === null || v === undefined ? '' : formatScalar(v),
     );
     const first = stringValues[0];
     if (stringValues.every((v): boolean => v === first)) {
@@ -471,7 +471,7 @@ function evalMatrixConditionClause(
     if (v === undefined || v === null) {
       return "''";
     }
-    return typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : String(v);
+    return typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : formatScalar(v);
   });
 
   const resolveOperand = (
@@ -492,7 +492,7 @@ function evalMatrixConditionClause(
       const segs = parseMatrixPathExpression(bare.slice('matrix'.length));
       if (segs.length > 0) {
         const v = resolveMatrixPath(row, segs);
-        return { known: true, value: v === undefined || v === null ? '' : String(v) };
+        return { known: true, value: v === undefined || v === null ? '' : formatScalar(v) };
       }
       return { known: false, value: '' };
     }
@@ -542,7 +542,7 @@ function evalContainerExprForRow(expr: string, row: Record<string, unknown>): st
         return '';
       }
       const v = resolveMatrixPath(row, segs);
-      return v !== undefined && v !== null ? String(v) : '';
+      return v !== undefined && v !== null ? formatScalar(v) : '';
     });
     if (!allResolved || substituted.includes('${{')) {
       return undefined;
@@ -567,10 +567,20 @@ function evalContainerExprForRow(expr: string, row: Record<string, unknown>): st
     const segs = parseMatrixPathExpression(inner.slice('matrix'.length));
     if (segs.length > 0) {
       const v = resolveMatrixPath(row, segs);
-      return v !== undefined && v !== null ? String(v) : '';
+      return v !== undefined && v !== null ? formatScalar(v) : '';
     }
   }
   return undefined;
+}
+
+function formatScalar(v: unknown): string {
+  if (typeof v === 'string') {
+    return v;
+  }
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') {
+    return String(v);
+  }
+  return JSON.stringify(v);
 }
 
 function hasContainer(
@@ -1583,6 +1593,7 @@ export function getStagedWorkflowsSnapshot(workflowDir = '.github/workflows'): s
           } catch (writeErr) {
             throw new Error(
               `Failed to write staged action file '${entry.path}': ${writeErr instanceof Error ? writeErr.message : String(writeErr)}`,
+              { cause: writeErr },
             );
           }
 
@@ -1663,6 +1674,7 @@ export function getStagedWorkflowsSnapshot(workflowDir = '.github/workflows'): s
           } catch (writeErr) {
             throw new Error(
               `Failed to write staged action dependency '${originalPath}': ${writeErr instanceof Error ? writeErr.message : String(writeErr)}`,
+              { cause: writeErr },
             );
           }
         }
@@ -1677,6 +1689,7 @@ export function getStagedWorkflowsSnapshot(workflowDir = '.github/workflows'): s
         } catch (writeErr) {
           throw new Error(
             `Failed to write staged actionlint config file '${entry.path}': ${writeErr instanceof Error ? writeErr.message : String(writeErr)}`,
+            { cause: writeErr },
           );
         }
       }
@@ -1915,7 +1928,7 @@ export async function validateWorkflowScripts(
                   return _match;
                 }
                 const v = resolveMatrixPath(row, segs);
-                return v !== undefined && v !== null ? String(v) : '';
+                return v !== undefined && v !== null ? formatScalar(v) : '';
               })
               .trim();
             if (s) {
@@ -2013,7 +2026,12 @@ export async function validateWorkflowScripts(
         try {
           masked = maskGitHubExpressions(script);
         } catch (e) {
-          const stepLabel = step.name || step.id || `step ${i + 1}`;
+          const stepLabel =
+            typeof step.name === 'string' && step.name
+              ? step.name
+              : typeof step.id === 'string' && step.id
+                ? step.id
+                : `step ${i + 1}`;
           errors.push(
             `[${file}: job '${jobId}', ${stepLabel}] ${e instanceof Error ? e.message : String(e)}`,
           );
@@ -2053,7 +2071,7 @@ export async function validateWorkflowScripts(
               stderr: 'pipe',
             },
           );
-          proc.stdin.write(toCheck);
+          void proc.stdin.write(toCheck);
           await proc.stdin.end();
 
           const [stdout, stderr] = await Promise.all([
@@ -2066,7 +2084,12 @@ export async function validateWorkflowScripts(
             const combined =
               [stdout.trim(), stderr.trim()].filter(Boolean).join('\n') ||
               `shellcheck exited with code ${exitCode}`;
-            const stepLabel = step.name || step.id || `step ${i + 1}`;
+            const stepLabel =
+              typeof step.name === 'string' && step.name
+                ? step.name
+                : typeof step.id === 'string' && step.id
+                  ? step.id
+                  : `step ${i + 1}`;
             errors.push(`[${file}: job '${jobId}', ${stepLabel}]\n${combined}`);
             break;
           }

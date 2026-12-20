@@ -1083,7 +1083,7 @@ export function identifyOutdatedAssets<T extends ReleaseAssetRecord = ReleaseAss
   return toDelete;
 }
 
-export async function pruneReleaseTags(): Promise<void> {
+export function pruneReleaseTags(): void {
   const repoRoot = resolve('.');
   const pkgsDir = join(repoRoot, 'pkg');
 
@@ -1100,7 +1100,7 @@ export async function pruneReleaseTags(): Promise<void> {
     owner = repoInfo.owner.login;
     repoName = repoInfo.name;
   } catch (e) {
-    console.log(`Failed to parse repo info: ${e}`);
+    console.log(`Failed to parse repo info: ${String(e)}`);
     return;
   }
 
@@ -1117,7 +1117,7 @@ export async function pruneReleaseTags(): Promise<void> {
     return;
   }
 
-  let releases: Array<Record<string, any>> = [];
+  let releases: Array<Record<string, any>>;
   try {
     releases = parsePaginatedGhJsonArray(releasesRes.stdout);
   } catch (e) {
@@ -1201,7 +1201,7 @@ export async function pruneReleaseTags(): Promise<void> {
           }
         }
       } catch (e) {
-        console.log(`Could not parse recipe for ${tag}: ${e}`);
+        console.log(`Could not parse recipe for ${tag}: ${String(e)}`);
       }
     }
   }

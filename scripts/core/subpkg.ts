@@ -365,6 +365,7 @@ export function splitSubpackages(
       } catch (err: unknown) {
         throw new Error(
           `Failed to inspect staged file '${fullPath}' during subpackage split: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
     }
@@ -551,6 +552,7 @@ export function splitSubpackages(
           const reason = e instanceof Error ? e.message : String(e);
           throw new Error(
             `Cannot inspect '${rel}' in architecture-independent (all) subpackage '${subName}': ${reason}`,
+            { cause: e },
           );
         }
       }

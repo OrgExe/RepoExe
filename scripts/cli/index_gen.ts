@@ -1030,6 +1030,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   } catch (err) {
     throw new Error(
       `Failed to parse repository info from gh repo view: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
     );
   }
 
@@ -1047,12 +1048,13 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     );
   }
 
-  let releases: Array<Record<string, any>> = [];
+  let releases: Array<Record<string, any>>;
   try {
     releases = parsePaginatedGhJsonArray(releasesRes.stdout);
   } catch (err) {
     throw new Error(
       `Failed to parse paginated GitHub release inventory: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
     );
   }
 
@@ -1068,6 +1070,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     } catch (err) {
       throw new Error(
         `Failed to load recipe dependency graph for repository index: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
   }
@@ -1134,7 +1137,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
       continue;
     }
 
-    let expectedFiles = new Set<string>();
+    let expectedFiles: Set<string>;
     try {
       const recipe = parseRecipe(recipePath);
       if (!allRecipes) {
@@ -2999,6 +3002,7 @@ export async function prepareSite(
       } catch (err: unknown) {
         throw new Error(
           `Could not fetch existing release assets; aborting site generation: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
     }
@@ -3172,6 +3176,6 @@ if (import.meta.main) {
   if (process.argv.includes('--publish-apt')) {
     publishFlatAptReleases();
   } else {
-    prepareSite();
+    void prepareSite();
   }
 }

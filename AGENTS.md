@@ -4,7 +4,7 @@
 
 - **Unit Tests (Bun Test):** `bun test --parallel`
 - **Type Check (Bun Check):** `bun check`
-- **Lint (Oxlint):** `bun run lint:check` (or `bun lint`)
+- **Lint (Bun Lint):** `bun lint`
 - **Code Formatter (Bun Format):** `bun fmt --check` (or `bun fmt --staged`)
 - **Recipe & Health Audit:** `bun run audit`
 - **Build CLI:** `bun run build`

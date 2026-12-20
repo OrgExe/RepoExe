@@ -5,8 +5,6 @@
   "scripts": {
     "build": "bun scripts/cli/build.ts",
     "audit": "bun scripts/cli/build.ts check",
-    "lint": "oxlint --fix",
-    "lint:check": "oxlint",
     "shards": "bun scripts/cli/generate_shards.ts",
     "abi-check": "bun scripts/cli/abi_check.ts",
     "index": "bun scripts/cli/index_gen.ts",
@@ -18,7 +16,6 @@
     "postinstall": "bun scripts/hooks/postinstall.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "oxlint": "latest"
+    "@types/bun": "latest"
   }
 }

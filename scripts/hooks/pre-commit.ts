@@ -74,22 +74,22 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       const checkTypes = await $`bun check`.nothrow().quiet();
       if (checkTypes.exitCode !== 0) {
         console.error(
-          `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout}${checkTypes.stderr}`,
+          `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout.toString()}${checkTypes.stderr.toString()}`,
         );
         console.error('\n❌ Pre-commit type checks failed.');
         return false;
       }
     }
 
-    // 3. Fast linting via Oxlint
+    // 3. Fast linting via native Bun linter
     if (!options?.skipLint) {
       if (!options?.quiet) {
-        console.log('📋 Linting via oxlint...');
+        console.log('📋 Linting via bun lint...');
       }
-      const lintRes = await $`bunx oxlint`.nothrow().quiet();
+      const lintRes = await $`bun lint`.nothrow().quiet();
       if (lintRes.exitCode !== 0) {
         console.error(
-          `=== Oxlint Check Failed (Exit: ${lintRes.exitCode}) ===\n${lintRes.stdout}${lintRes.stderr}`,
+          `=== Bun Lint Check Failed (Exit: ${lintRes.exitCode}) ===\n${lintRes.stdout.toString()}${lintRes.stderr.toString()}`,
         );
         console.error('\n❌ Pre-commit lint checks failed.');
         return false;
@@ -104,7 +104,7 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       const checkResult = await $`bun scripts/cli/build.ts check`.nothrow();
       if (checkResult.exitCode !== 0) {
         console.error(
-          `=== Health Check Failed (Exit: ${checkResult.exitCode}) ===\n${checkResult.stdout}${checkResult.stderr}`,
+          `=== Health Check Failed (Exit: ${checkResult.exitCode}) ===\n${checkResult.stdout.toString()}${checkResult.stderr.toString()}`,
         );
         console.error('\n❌ Health check failed.');
         return false;
@@ -143,7 +143,7 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
 
               if (res.exitCode !== 0) {
                 console.error(
-                  `=== Actionlint Check Failed (Exit: ${res.exitCode}) ===\n${res.stdout}${res.stderr}`,
+                  `=== Actionlint Check Failed (Exit: ${res.exitCode}) ===\n${res.stdout.toString()}${res.stderr.toString()}`,
                 );
                 console.error('\n❌ Workflow checks failed.');
                 return false;
@@ -182,7 +182,7 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       const testResult = await $`bun test --parallel`.nothrow();
       if (testResult.exitCode !== 0) {
         console.error(
-          `=== Unit Tests Failed (Exit: ${testResult.exitCode}) ===\n${testResult.stdout}${testResult.stderr}`,
+          `=== Unit Tests Failed (Exit: ${testResult.exitCode}) ===\n${testResult.stdout.toString()}${testResult.stderr.toString()}`,
         );
         console.error('\n❌ Unit test suite failed.');
         return false;

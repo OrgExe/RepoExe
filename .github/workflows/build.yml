@@ -268,8 +268,6 @@ jobs:
     if: >-
       ${{ github.event_name == 'pull_request'
       && needs.generate-matrix.outputs.skip_upload_test != 'true'
-      && !contains(github.event.pull_request.title, '[skip upload-test]')
-      && !contains(github.event.pull_request.title, '[skip build]')
       && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test')
       && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
@@ -341,7 +339,7 @@ jobs:
             fi
 
             if echo "$ASSETS" | awk -v pfx="${PKG}_${DEB_VER}_" 'index($0, pfx) == 1 { found=1; exit } END { exit !found }'; then
-              echo "::error::Package '$PKG' version '$DEB_VER' (version $VER, revision $REV) already exists in release '$PKG'. Bump version or revision, or add [skip upload-test]."
+              echo "::error::Package '$PKG' version '$DEB_VER' (version $VER, revision $REV) already exists in release '$PKG'. Bump version or revision, or add %ci:skip-upload-test on its own line in the commit description."
               FAILED=1
             else
               echo "✓ $PKG $DEB_VER is not yet published."
@@ -356,7 +354,6 @@ jobs:
       ${{ !inputs.skip_build
       && needs.generate-matrix.outputs.skip_build != 'true'
       && needs.generate-matrix.outputs.matrix != '[]'
-      && !contains(github.event.pull_request.title, '[skip build]')
       && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
     strategy:
@@ -888,7 +885,7 @@ jobs:
       - name: Sync Auto-Update PR Failure Issue
         if: >-
           github.event_name == 'pull_request'
-          && (startsWith(github.head_ref, 'update/') || contains(github.event.pull_request.title, '[auto-update]'))
+          && (startsWith(github.head_ref, 'update/') || contains(github.event.pull_request.labels.*.name, 'auto-update') || contains(github.event.pull_request.title, '[auto-update]'))
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -123,6 +123,10 @@ See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operation
    - Every commit must be self-contained, compilable, and pass automated tests.
    - Do **NOT** push intermediate noise commits (`fix typo`, `lint`, `address comments`). Use `git commit --amend` or interactive rebase.
    - Follow Conventional Commits (`feat(pkg): ...`, `fix(builder): ...`, `refactor(core): ...`).
+   - **CI Skip Flags (Commit Description):** External contributors cannot add PR labels on GitHub. Put a flag on its own line in the commit message body (never in the PR title or commit subject):
+     - `%ci:skip-build` — skips package builds and the upload test.
+     - `%ci:skip-upload-test` — skips only the version-bump upload test.
+     - Maintainers can also apply the `skip-build` / `skip-upload-test` PR labels directly.
 3. **Verify Locally:** Run the automated quality gate before opening a PR:
    ```bash
    bun check && bun lint && bun test --parallel && bun run audit
@@ -145,6 +149,13 @@ See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operation
 
 We welcome contributions developed with the assistance of AI tools (e.g., Claude, Antigravity, Copilot, ChatGPT). Contributors must adhere to the following principles:
 
+- **Commit Attribution:** When an LLM assists with a commit, add a trailer to the commit description:
+  ```text
+  Assisted by: [LLM] [TOOL]
+  ```
+  - `LLM` is required and should use the general model family name (e.g., `Gemini`, `Claude`, `GPT`).
+  - `TOOL` is optional and names the specific tool/agent used (e.g., `Antigravity`, `OpenCode`, `Codex`).
+  - Example: `Assisted by: Gemini Antigravity`
 - **Full Human Authorship & Responsibility:** You are 100% accountable for every line of code or recipe configuration you submit. Blindly copying raw LLM output is strictly prohibited.
 - **Mandatory Local Verification:** All recipes and scripts must be verified locally with `bun check && bun lint && bun test --parallel && bun run audit` before submitting a PR.
 - **Strict Bionic Enforcement:** Verify that newly packaged binaries compile with NDK Clang against Android API levels without unresolved glibc symbols.

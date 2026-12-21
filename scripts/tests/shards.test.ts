@@ -241,18 +241,21 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     }
   });
 
-  test('matchesSkipBuildFlag detects [skip build], %SKIP_BUILD%, and no-ci in commit messages', (): void => {
-    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n[skip build]')).toBeTrue();
-    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n%SKIP_BUILD%')).toBeTrue();
-    expect(matchesSkipBuildFlag('chore: simplify recipes\n\nno-ci')).toBeTrue();
-    expect(matchesSkipBuildFlag('chore: simplify recipes [no-ci]')).toBeTrue();
+  test('matchesSkipBuildFlag detects standalone %ci:skip-build in commit body', (): void => {
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n%ci:skip-build')).toBeTrue();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n  %CI:SKIP-BUILD  ')).toBeTrue();
+    expect(matchesSkipBuildFlag('chore: simplify recipes %ci:skip-build')).toBeFalse();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n[skip build]')).toBeFalse();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n%SKIP_BUILD%')).toBeFalse();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\nno-ci')).toBeFalse();
     expect(matchesSkipBuildFlag('feat: add new game')).toBeFalse();
-    expect(matchesSkipBuildFlag('chore: fix no-ci-unrelated word')).toBeFalse();
   });
 
-  test('matchesSkipUploadTestFlag detects [skip upload-test] and inherits skip-build flags', (): void => {
-    expect(matchesSkipUploadTestFlag('chore: tweak\n\n[skip upload-test]')).toBeTrue();
-    expect(matchesSkipUploadTestFlag('chore: tweak\n\nno-ci')).toBeTrue();
+  test('matchesSkipUploadTestFlag detects standalone %ci:skip-upload-test and inherits skip-build', (): void => {
+    expect(matchesSkipUploadTestFlag('chore: tweak\n\n%ci:skip-upload-test')).toBeTrue();
+    expect(matchesSkipUploadTestFlag('chore: tweak\n\n%ci:skip-build')).toBeTrue();
+    expect(matchesSkipUploadTestFlag('chore: tweak %ci:skip-upload-test')).toBeFalse();
+    expect(matchesSkipUploadTestFlag('chore: tweak\n\n[skip upload-test]')).toBeFalse();
     expect(matchesSkipUploadTestFlag('feat: bump version')).toBeFalse();
   });
 

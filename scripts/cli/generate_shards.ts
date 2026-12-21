@@ -784,11 +784,11 @@ export function getGitCommitMessages(repoRoot: string): string {
 }
 
 export function matchesSkipBuildFlag(commitText: string): boolean {
-  return /\[skip build\]|%SKIP_BUILD%|\[no-ci\]|^\s*no-ci\s*$/im.test(commitText);
+  return /^\s*%ci:skip-build\s*$/im.test(commitText);
 }
 
 export function matchesSkipUploadTestFlag(commitText: string): boolean {
-  return matchesSkipBuildFlag(commitText) || /\[skip upload-test\]/i.test(commitText);
+  return matchesSkipBuildFlag(commitText) || /^\s*%ci:skip-upload-test\s*$/im.test(commitText);
 }
 
 async function main(): Promise<void> {

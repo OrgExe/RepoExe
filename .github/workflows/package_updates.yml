@@ -62,7 +62,7 @@ jobs:
           LIGHT_COUNT=$(jq '[.[] | select(.heavy == false)] | length' updates.json)
           if [ "$LIGHT_COUNT" -gt 0 ]; then
             BULK_BRANCH="update/bulk-$(date -u +%Y%m%d-%H%M)"
-            OPEN_BULK=$(echo "$OPEN_PRS_JSON" | jq '[.[] | select(.title | contains("[auto-update] bulk"))] | length')
+            OPEN_BULK=$(echo "$OPEN_PRS_JSON" | jq '[.[] | select((.title | startswith("bump(bulk):")) or (.title | contains("[auto-update] bulk")))] | length')
             if [ "$OPEN_BULK" -eq 0 ] && ! git ls-remote --exit-code --heads origin "$BULK_BRANCH" >/dev/null 2>&1; then
               git checkout -b "$BULK_BRANCH" main
               UPDATED_COUNT=0
@@ -89,10 +89,11 @@ jobs:
               done < <(jq -c '.[] | select(.heavy == false)' updates.json)
 
               if [ "$UPDATED_COUNT" -gt 0 ] && ! git diff --cached --quiet; then
-                git commit -m "chore(auto-update): bulk update (${UPDATED_COUNT} packages)"
+                git commit -m "bump(bulk): ${UPDATED_COUNT} packages"
                 git push -q origin "$BULK_BRANCH"
                 gh pr create \
-                  --title "chore(auto-update): [auto-update] bulk update (${UPDATED_COUNT} packages)" \
+                  --title "bump(bulk): ${UPDATED_COUNT} packages" \
+                  --label "auto-update,update:bulk" \
                   --body "$(printf "Automated fast-lane package updates:\n\n%b" "$BODY_LINES")" \
                   --base main \
                   --head "$BULK_BRANCH"
@@ -115,7 +116,7 @@ jobs:
             BRANCH_NAME="update/heavy-${PKG}-${NEW}"
 
             if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1 || \
-               [ "$(echo "$OPEN_PRS_JSON" | jq --arg pkg "$PKG" --arg br "$BRANCH_NAME" '[.[] | select(.headRefName == $br or (.title | startswith("feat(" + $pkg + "): [auto-update]")))] | length')" -gt 0 ]; then
+               [ "$(echo "$OPEN_PRS_JSON" | jq --arg pkg "$PKG" --arg br "$BRANCH_NAME" '[.[] | select(.headRefName == $br or (.title | startswith("bump(" + $pkg + "):")) or (.title | startswith("feat(" + $pkg + "): [auto-update]")))] | length')" -gt 0 ]; then
               echo "Update PR or branch for $PKG already exists, skipping."
               continue
             fi
@@ -137,11 +138,12 @@ jobs:
               git checkout main
               continue
             fi
-            git commit -m "feat($PKG): [auto-update] update to $NEW"
+            git commit -m "bump($PKG): $NEW"
             git push -q origin "$BRANCH_NAME"
 
             gh pr create \
-              --title "feat($PKG): [auto-update] update to $NEW" \
+              --title "bump($PKG): $NEW" \
+              --label "auto-update,update:heavy" \
               --body "Automated heavy-lane update from \`$OLD\` to \`$NEW\`." \
               --base main \
               --head "$BRANCH_NAME"
@@ -153,7 +155,7 @@ jobs:
           ABI_LIGHT_COUNT=$(jq '[.[] | select(.heavy == false)] | length' revbumps.json)
           if [ "$ABI_LIGHT_COUNT" -gt 0 ]; then
             ABI_BRANCH="update/abi-revbump-$(date -u +%Y%m%d-%H%M)"
-            OPEN_ABI=$(echo "$OPEN_PRS_JSON" | jq '[.[] | select(.title | contains("[auto-update] ABI revision bump"))] | length')
+            OPEN_ABI=$(echo "$OPEN_PRS_JSON" | jq '[.[] | select((.title | startswith("revbump(bulk):")) or (.title | contains("[auto-update] ABI revision bump")))] | length')
             if [ "$OPEN_ABI" -eq 0 ] && ! git ls-remote --exit-code --heads origin "$ABI_BRANCH" >/dev/null 2>&1; then
               git checkout -b "$ABI_BRANCH" main
               BUMPED_COUNT=0
@@ -175,10 +177,11 @@ jobs:
               done < <(jq -c '.[] | select(.heavy == false)' revbumps.json)
 
               if [ "$BUMPED_COUNT" -gt 0 ] && ! git diff --cached --quiet; then
-                git commit -m "chore(auto-update): ABI revision bump (${BUMPED_COUNT} packages)"
+                git commit -m "revbump(bulk): ${BUMPED_COUNT} packages"
                 git push -q origin "$ABI_BRANCH"
                 gh pr create \
-                  --title "chore(auto-update): [auto-update] ABI revision bump (${BUMPED_COUNT} packages)" \
+                  --title "revbump(bulk): ${BUMPED_COUNT} packages" \
+                  --label "auto-update,update:abi,update:bulk" \
                   --body "$(printf "Automated ABI/SONAME revision bumps:\n\n%b" "$ABI_BODY")" \
                   --base main \
                   --head "$ABI_BRANCH"
@@ -199,7 +202,7 @@ jobs:
             BRANCH_NAME="update/abi-heavy-${PKG}-r${NEW_REV}"
 
             if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1 || \
-               [ "$(echo "$OPEN_PRS_JSON" | jq --arg pkg "$PKG" --arg br "$BRANCH_NAME" '[.[] | select(.headRefName == $br or (.title | startswith("fix(" + $pkg + "): [auto-update] ABI revision bump")))] | length')" -gt 0 ]; then
+               [ "$(echo "$OPEN_PRS_JSON" | jq --arg pkg "$PKG" --arg br "$BRANCH_NAME" '[.[] | select(.headRefName == $br or (.title | startswith("revbump(" + $pkg + "):")) or (.title | startswith("fix(" + $pkg + "): [auto-update] ABI revision bump")))] | length')" -gt 0 ]; then
               echo "ABI revbump PR or branch for $PKG already exists, skipping."
               continue
             fi
@@ -217,11 +220,12 @@ jobs:
               git checkout main
               continue
             fi
-            git commit -m "fix($PKG): [auto-update] ABI revision bump (r${NEW_REV})"
+            git commit -m "revbump($PKG): r${NEW_REV}"
             git push -q origin "$BRANCH_NAME"
 
             gh pr create \
-              --title "fix($PKG): [auto-update] ABI revision bump (r${NEW_REV})" \
+              --title "revbump($PKG): r${NEW_REV}" \
+              --label "auto-update,update:abi,update:heavy" \
               --body "Automated heavy-lane ABI/SONAME revision bump (\`rev ${OLD_REV}\` -> \`${NEW_REV}\`).\n\n- Missing SONAMEs: \`${MISSING}\`\n- Changed deps: ${DEPS}" \
               --base main \
               --head "$BRANCH_NAME"

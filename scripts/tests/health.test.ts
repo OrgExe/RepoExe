@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +28,12 @@ describe('health and cleanup helpers', (): void => {
       );
       writeFileSync(join(patchDir, 'fix.diff'), '--- a\n+++ b\n');
 
-      expect(() => auditRepositoryHealth(testDir)).toThrow(/Invalid patch filename 'fix\.diff'/);
+      const errSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(() => auditRepositoryHealth(testDir)).toThrow(/Invalid patch filename 'fix\.diff'/);
+      } finally {
+        errSpy.mockRestore();
+      }
     } finally {
       rmSync(testDir, { recursive: true, force: true });
     }
@@ -54,9 +59,14 @@ describe('health and cleanup helpers', (): void => {
 `,
       );
 
-      expect(() => auditRepositoryHealth(testDir)).toThrow(
-        /Patch entry '0001-fix\.diff'.*is not a regular file/,
-      );
+      const errSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(() => auditRepositoryHealth(testDir)).toThrow(
+          /Patch entry '0001-fix\.diff'.*is not a regular file/,
+        );
+      } finally {
+        errSpy.mockRestore();
+      }
     } finally {
       rmSync(testDir, { recursive: true, force: true });
     }
@@ -83,7 +93,12 @@ describe('health and cleanup helpers', (): void => {
       );
       writeFileSync(join(patchDir, 'fix.diff'), '--- a\n+++ b\n');
 
-      expect(() => auditRepositoryHealth(testDir)).toThrow(/Invalid patch filename 'fix\.diff'/);
+      const errSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(() => auditRepositoryHealth(testDir)).toThrow(/Invalid patch filename 'fix\.diff'/);
+      } finally {
+        errSpy.mockRestore();
+      }
     } finally {
       rmSync(testDir, { recursive: true, force: true });
     }

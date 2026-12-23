@@ -283,9 +283,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'pkg/*/recipe.ts' || true)
+          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'pkg/*/' | cut -d/ -f1-2 | sort -u | awk '{print $0 "/recipe.ts"}' || true)
           if [ -z "$CHANGED_RECIPES" ]; then
-            echo "No package recipes modified."
+            echo "No packages modified."
             exit 0
           fi
           FAILED=0
@@ -303,7 +303,7 @@ jobs:
           m_epoch = re.search(r"\bepoch:\s*(\d+)", text)
           epoch = int(m_epoch.group(1)) if m_epoch else 0
           if ver:
-              ver_body = f"{ver}-{rev}" if rev > 0 else ver
+              ver_body = f"{ver}-{rev}" if (rev > 0 or "-" in ver) else ver
               deb_ver = f"{epoch}_{ver_body}" if epoch > 0 else ver_body
               print(f"{ver}\t{rev}\t{deb_ver}")
           ' "$recipe")

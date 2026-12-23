@@ -1,10 +1,11 @@
 --- a/scripts/build/deps/webkit.ts
 +++ b/scripts/build/deps/webkit.ts
-@@ -876,7 +876,6 @@ function icuIncludes(wk: WebKitBuild): string[] {
+@@ -876,7 +876,7 @@ function icuIncludes(wk: WebKitBuild): string[] {
  
  function icuLibs(wk: WebKitBuild): IcuLibs {
    const { cfg } = wk;
 -  if (cfg.abi === "android") return staticIcuLibs(androidIcuRoot(), androidIcuRoot());
++  if (cfg.abi === "android") return { data: [], code: [] };
    if (cfg.windows) {
      const lib = (name: string) => join(builtIcuDir(wk), "lib", name);
      return { data: [lib("sicudt.lib")], code: [lib("icuin.lib"), lib("icuuc.lib")] };

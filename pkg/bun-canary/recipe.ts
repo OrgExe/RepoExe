@@ -45,6 +45,16 @@ if [ ! -d vendor/WebKit ]; then
   mkdir -p vendor
   git clone --depth 1 --branch "\${WK_TAG}" --single-branch https://github.com/oven-sh/WebKit.git vendor/WebKit
 fi
+
+# Drop optnone on WTFCrashWithInfo for Android to avoid ThinLTO/minsize conflict (~3.6 MB smaller)
+WTF_ASSERTIONS="vendor/WebKit/Source/WTF/wtf/Assertions.h"
+if [ -f "\${WTF_ASSERTIONS}" ] && ! grep -q '!OS(ANDROID)' "\${WTF_ASSERTIONS}"; then
+  sed -i 's@#if COMPILER(CLANG) && (ENABLE(DEVELOPER_MODE) || !(PLATFORM(GTK) || PLATFORM(WPE)))@#if COMPILER(CLANG) \\&\\& !OS(ANDROID) \\&\\& (ENABLE(DEVELOPER_MODE) || !(PLATFORM(GTK) || PLATFORM(WPE)))@' "\${WTF_ASSERTIONS}"
+  grep -q 'COMPILER(CLANG) && !OS(ANDROID)' "\${WTF_ASSERTIONS}" || {
+    echo "Error: Failed to patch WTFCrashWithInfo optnone guard in \${WTF_ASSERTIONS}" >&2
+    exit 1
+  }
+fi
 `,
     make: `set -e
 export BUN_TOOLCHAIN_LLVM="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64"
@@ -73,6 +83,12 @@ bun run build:release \\
     install: `set -e
 install -Dm755 build/release/bun "\${DESTDIR}\${PREFIX}/bin/bun"
 ln -sf bun "\${DESTDIR}\${PREFIX}/bin/bunx"
+LLVM_STRIP="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+if [ -x "\${LLVM_STRIP}" ]; then
+  "\${LLVM_STRIP}" --strip-unneeded "\${DESTDIR}\${PREFIX}/bin/bun"
+elif command -v llvm-strip >/dev/null 2>&1; then
+  llvm-strip --strip-unneeded "\${DESTDIR}\${PREFIX}/bin/bun"
+fi
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/bun" 2>/dev/null || true
 fi

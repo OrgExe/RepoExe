@@ -103,5 +103,9 @@ RUN PREBUILT_DIR=$(ls ${NDK}/toolchains/llvm/prebuilt | head -n1) \
  && cp /tmp/ndk-patches/libintl.h ${NDK}/toolchains/llvm/prebuilt/${PREBUILT_DIR}/sysroot/usr/include/ 2>/dev/null || true \
  && rm -rf /tmp/ndk-patches
 
+USER root
+RUN git config --system init.defaultBranch main \
+ && git config --system advice.detachedHead false
+
 USER builder:builder
 ENV GOTOOLCHAIN=local

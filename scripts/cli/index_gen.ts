@@ -1181,13 +1181,13 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     }
     if (cachedAptIndex.size > 0) {
       console.log(
-        `⚡ Loaded ${cachedAptIndex.size} cached APT package entries from published apt-* indexes.`,
+        `[index] Loaded ${cachedAptIndex.size} cached APT package entries from published apt-* indexes.`,
       );
     }
     const cachedFileCount = Object.keys(cachedFileIndex).length;
     if (fileIndexOut && cachedFileCount > 0) {
       console.log(
-        `⚡ Loaded ${cachedFileCount} cached file-list entries from published ${FILE_INDEX_ASSET_NAME} indexes.`,
+        `[index] Loaded ${cachedFileCount} cached file-list entries from published ${FILE_INDEX_ASSET_NAME} indexes.`,
       );
     }
   }
@@ -1292,7 +1292,9 @@ export async function fetchExistingReleaseAssetsToArtifacts(
           continue;
         }
 
-        console.log(`⚡ Downloading existing published asset for index accumulation: ${name}...`);
+        console.log(
+          `[index] Downloading existing published asset for index accumulation: ${name}...`,
+        );
         const buf = await downloadReleaseAssetBuffer(asset, ghToken);
         if (!buf) {
           throw new Error(
@@ -1512,7 +1514,7 @@ export async function prepareSite(
     let ranEligibilityScan = false;
     if (!shouldSkipRemote && existsSync(artPath) && ghCheck.status === 0) {
       ranEligibilityScan = true;
-      console.log('⚡ Publishing release artifacts to GitHub Releases...');
+      console.log('[index] Publishing release artifacts to GitHub Releases...');
       const scanAllStagedDebs = (dir: string): void => {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
           const full = join(dir, entry.name);

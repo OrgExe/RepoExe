@@ -31,6 +31,7 @@ import {
   parseDependencyList,
   type VersionConstraint,
 } from './dependencies.ts';
+import { getTermuxMirrorBaseUrls, resolveMirrorUrls } from './mirrors.ts';
 import { ensureTreeRemovable, getSubpackageNames } from './subpkg.ts';
 import type { PackageRecipe } from './types.ts';
 import {
@@ -45,16 +46,11 @@ export { satisfiesAllConstraints, satisfiesVersionConstraint };
 export function getTermuxRepos(arch: string = 'aarch64'): Array<[string, string]> {
   const normArch = arch === 'arm64' ? 'aarch64' : (arch || 'aarch64').toLowerCase();
   const repoArch = ['aarch64', 'arm', 'x86_64', 'i686'].includes(normArch) ? normArch : 'aarch64';
+  const primaryBase = getTermuxMirrorBaseUrls()[0] || 'https://packages-cf.termux.dev/apt';
   return [
-    [
-      'https://packages-cf.termux.dev/apt/termux-main',
-      `dists/stable/main/binary-${repoArch}/Packages`,
-    ],
-    ['https://packages-cf.termux.dev/apt/termux-x11', `dists/x11/main/binary-${repoArch}/Packages`],
-    [
-      'https://packages-cf.termux.dev/apt/termux-root',
-      `dists/root/stable/binary-${repoArch}/Packages`,
-    ],
+    [`${primaryBase}/termux-main`, `dists/stable/main/binary-${repoArch}/Packages`],
+    [`${primaryBase}/termux-x11`, `dists/x11/main/binary-${repoArch}/Packages`],
+    [`${primaryBase}/termux-root`, `dists/root/stable/binary-${repoArch}/Packages`],
   ];
 }
 
@@ -380,94 +376,120 @@ export async function loadTermuxIndex(
     index[key].push(entry);
   };
 
-  let allReposLoaded = true;
-  for (const [baseUrl, relPath] of getTermuxRepos(repoArch)) {
-    let repoLoaded = false;
-    for (const ext of ['.gz', '']) {
-      try {
-        const url = `${baseUrl}/${relPath}${ext}`;
-        let text: string | null = null;
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            const timeoutSignal = AbortSignal.timeout(30000);
-            const resp = await fetch(url, {
-              headers: { 'User-Agent': USER_AGENT },
-              signal: timeoutSignal,
-            });
-            if (
-              resp.status === 404 ||
-              (resp.status >= 400 && resp.status < 500 && resp.status !== 429)
-            ) {
-              // Permanent HTTP 4xx error (403, 404, etc.): advance to next representation immediately
-              break;
-            }
-            if (!resp.ok) {
-              if (attempt < 3) {
-                await Bun.sleep(1000 * attempt);
-              }
-              continue;
-            }
-            const buf = Buffer.from(await resp.arrayBuffer());
-            text =
-              ext === '.gz' ? new TextDecoder().decode(Bun.gunzipSync(buf)) : buf.toString('utf-8');
-            break;
-          } catch {
-            if (attempt === 3) {
-              break;
-            }
-            await Bun.sleep(1000 * attempt);
-          }
-        }
-        if (!text) {
-          continue;
-        }
+  const repos = getTermuxRepos(repoArch);
+  const fetchRepoIndex = async (
+    baseUrl: string,
+    relPath: string,
+  ): Promise<{ loaded: boolean; entries: Array<[string, Record<string, string>]> }> => {
+    const candidateBaseUrls = resolveMirrorUrls(baseUrl);
+    const hasFallbacks = candidateBaseUrls.length > 1;
+    const perMirrorTimeoutMs = hasFallbacks ? 15000 : 30000;
+    const attemptsPerMirror = hasFallbacks ? 2 : 3;
 
-        const recordStanza = (stanza: Record<string, string>, bUrl: string): void => {
-          if (!stanza.Package || !stanza.Filename) {
-            return;
-          }
-          stanza.BaseUrl = bUrl;
-          addEntry(stanza.Package, stanza);
-          if (!stanza.Provides) {
-            return;
-          }
-          for (const prov of stanza.Provides.split(',')) {
-            const match = prov
-              .trim()
-              .match(/^([a-zA-Z0-9+.-]+)(?::[a-zA-Z0-9_-]+)?(?:\s*\(\s*=\s*([^)\s]+)\s*\))?$/);
-            if (match?.[1]) {
-              addEntry(match[1], {
-                ...stanza,
-                IsVirtual: 'true',
-                ProvidedVersion: (match[2] || '').trim(),
+    for (const mirrorBaseUrl of candidateBaseUrls) {
+      for (const ext of ['.gz', '']) {
+        try {
+          const url = `${mirrorBaseUrl}/${relPath}${ext}`;
+          let text: string | null = null;
+          for (let attempt = 1; attempt <= attemptsPerMirror; attempt++) {
+            try {
+              const timeoutSignal = AbortSignal.timeout(perMirrorTimeoutMs);
+              const resp = await fetch(url, {
+                headers: { 'User-Agent': USER_AGENT },
+                signal: timeoutSignal,
               });
+              if (
+                resp.status === 404 ||
+                (resp.status >= 400 && resp.status < 500 && resp.status !== 429)
+              ) {
+                // Permanent HTTP 4xx error (403, 404, etc.): advance to next representation/mirror immediately
+                break;
+              }
+              if (!resp.ok) {
+                if (attempt < attemptsPerMirror) {
+                  await Bun.sleep(1000 * attempt);
+                }
+                continue;
+              }
+              const buf = Buffer.from(await resp.arrayBuffer());
+              text =
+                ext === '.gz'
+                  ? new TextDecoder().decode(Bun.gunzipSync(buf))
+                  : buf.toString('utf-8');
+              break;
+            } catch {
+              if (attempt === attemptsPerMirror) {
+                break;
+              }
+              await Bun.sleep(1000 * attempt);
             }
           }
-        };
-
-        let currentPkg: Record<string, string> = {};
-        let currentKey = '';
-        for (const line of text.split('\n')) {
-          const trimmed = line.trimEnd();
-          if (!trimmed) {
-            recordStanza(currentPkg, baseUrl);
-            currentPkg = {};
-            currentKey = '';
-          } else if (/^[ \t]/.test(line) && currentKey) {
-            currentPkg[currentKey] = `${currentPkg[currentKey]} ${trimmed.trim()}`;
-          } else if (trimmed.includes(':') && !/^[ \t]/.test(line)) {
-            const idx = trimmed.indexOf(':');
-            currentKey = trimmed.slice(0, idx).trim();
-            currentPkg[currentKey] = trimmed.slice(idx + 1).trim();
+          if (!text) {
+            continue;
           }
-        }
-        recordStanza(currentPkg, baseUrl);
-        repoLoaded = true;
-        break;
-      } catch {}
+
+          const entries: Array<[string, Record<string, string>]> = [];
+          const recordStanza = (stanza: Record<string, string>, bUrl: string): void => {
+            if (!stanza.Package || !stanza.Filename) {
+              return;
+            }
+            stanza.BaseUrl = bUrl;
+            entries.push([stanza.Package, stanza]);
+            if (!stanza.Provides) {
+              return;
+            }
+            for (const prov of stanza.Provides.split(',')) {
+              const match = prov
+                .trim()
+                .match(/^([a-zA-Z0-9+.-]+)(?::[a-zA-Z0-9_-]+)?(?:\s*\(\s*=\s*([^)\s]+)\s*\))?$/);
+              if (match?.[1]) {
+                entries.push([
+                  match[1],
+                  {
+                    ...stanza,
+                    IsVirtual: 'true',
+                    ProvidedVersion: (match[2] || '').trim(),
+                  },
+                ]);
+              }
+            }
+          };
+
+          let currentPkg: Record<string, string> = {};
+          let currentKey = '';
+          for (const line of text.split('\n')) {
+            const trimmed = line.trimEnd();
+            if (!trimmed) {
+              recordStanza(currentPkg, mirrorBaseUrl);
+              currentPkg = {};
+              currentKey = '';
+            } else if (/^[ \t]/.test(line) && currentKey) {
+              currentPkg[currentKey] = `${currentPkg[currentKey]} ${trimmed.trim()}`;
+            } else if (trimmed.includes(':') && !/^[ \t]/.test(line)) {
+              const idx = trimmed.indexOf(':');
+              currentKey = trimmed.slice(0, idx).trim();
+              currentPkg[currentKey] = trimmed.slice(idx + 1).trim();
+            }
+          }
+          recordStanza(currentPkg, mirrorBaseUrl);
+          return { loaded: true, entries };
+        } catch {}
+      }
     }
-    if (!repoLoaded) {
+    return { loaded: false, entries: [] };
+  };
+
+  const repoResults = await Promise.all(
+    repos.map(([baseUrl, relPath]) => fetchRepoIndex(baseUrl, relPath)),
+  );
+  let allReposLoaded = true;
+  for (const result of repoResults) {
+    if (!result.loaded) {
       allReposLoaded = false;
+      continue;
+    }
+    for (const [key, entry] of result.entries) {
+      addEntry(key, entry);
     }
   }
 
@@ -505,45 +527,60 @@ export async function downloadFile(
   useAuth = false,
   extraHeaders?: Record<string, string>,
   maxRetries = 4,
+  fallbackUrls?: readonly string[],
 ): Promise<void> {
   mkdirSync(dirname(destPath), { recursive: true });
   const headers = useAuth
     ? getAuthHeaders(extraHeaders)
     : { 'User-Agent': USER_AGENT, ...extraHeaders };
+  const candidateUrls = resolveMirrorUrls(url, { fallbacks: fallbackUrls });
+  const hasFallbacks = candidateUrls.length > 1;
+  const perUrlRetries = hasFallbacks ? Math.min(maxRetries, 2) : maxRetries;
+  const timeoutMs = hasFallbacks ? 15000 : 30000;
   let lastError: Error | null = null;
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      const resp = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
-      if (!resp.ok) {
-        const isTransient = resp.status === 429 || resp.status >= 500;
-        if (isTransient && attempt < maxRetries) {
+  for (let urlIdx = 0; urlIdx < candidateUrls.length; urlIdx++) {
+    const candidateUrl = candidateUrls[urlIdx];
+    const hasNextMirror = urlIdx < candidateUrls.length - 1;
+
+    for (let attempt = 1; attempt <= perUrlRetries; attempt++) {
+      try {
+        const resp = await fetch(candidateUrl, { headers, signal: AbortSignal.timeout(timeoutMs) });
+        if (!resp.ok) {
+          const isTransient = resp.status === 429 || resp.status >= 500;
+          if (isTransient && attempt < perUrlRetries) {
+            const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
+            console.warn(
+              `[fetcher] Download of ${candidateUrl} returned ${resp.status}; retrying in ${delay}ms (attempt ${attempt}/${perUrlRetries})...`,
+            );
+            await Bun.sleep(delay);
+            continue;
+          }
+          throw new HttpError(resp.status, candidateUrl);
+        }
+        const arr = await resp.arrayBuffer();
+        writeFileSync(destPath, Buffer.from(arr));
+        return;
+      } catch (err: unknown) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (lastError instanceof HttpError) {
+          break;
+        }
+        if (attempt < perUrlRetries) {
           const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
           console.warn(
-            `Download of ${url} returned ${resp.status}; retrying in ${delay}ms (attempt ${attempt}/${maxRetries})...`,
+            `[fetcher] Download of ${candidateUrl} encountered error (${lastError.message}); retrying in ${delay}ms (attempt ${attempt}/${perUrlRetries})...`,
           );
           await Bun.sleep(delay);
           continue;
         }
-        throw new HttpError(resp.status, url);
       }
-      const arr = await resp.arrayBuffer();
-      writeFileSync(destPath, Buffer.from(arr));
-      return;
-    } catch (err: unknown) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      if (lastError instanceof HttpError) {
-        throw lastError;
-      }
-      if (attempt < maxRetries) {
-        const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
-        console.warn(
-          `Download of ${url} encountered error (${lastError.message}); retrying in ${delay}ms (attempt ${attempt}/${maxRetries})...`,
-        );
-        await Bun.sleep(delay);
-        continue;
-      }
-      throw lastError;
+    }
+
+    if (hasNextMirror && lastError) {
+      console.warn(
+        `[fetcher] Failed downloading from ${candidateUrl} (${lastError.message}); trying next mirror...`,
+      );
     }
   }
 
@@ -3570,7 +3607,7 @@ export async function fetchSingleDep(
             linkOrCopyFile(cachedDebPath, debDest);
             reusedFromCache = true;
             console.log(
-              `⚡ Reusing cached Termux dependency '${pkgName}' [${repoArch}] (${debFilename})...`,
+              `[fetcher] Reusing cached Termux dependency '${pkgName}' [${repoArch}] (${debFilename})...`,
             );
           } catch {
             rmSync(debDest, { force: true });
@@ -3578,7 +3615,7 @@ export async function fetchSingleDep(
         }
         if (!reusedFromCache) {
           console.log(
-            `⚡ Fetching Termux upstream dependency '${pkgName}' [${repoArch}] from ${debUrl}...`,
+            `[fetcher] Fetching Termux upstream dependency '${pkgName}' [${repoArch}] from ${debUrl}...`,
           );
           try {
             await downloadFile(debUrl, debDest);

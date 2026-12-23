@@ -283,7 +283,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'pkg/*/' | cut -d/ -f1-2 | sort -u | awk '{print $0 "/recipe.ts"}' || true)
+          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'pkg/' | cut -d/ -f1-2 | sort -u | awk '{print $0 "/recipe.ts"}' || true)
           if [ -z "$CHANGED_RECIPES" ]; then
             echo "No packages modified."
             exit 0

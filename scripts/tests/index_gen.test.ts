@@ -22,6 +22,7 @@ import {
 } from '../builders/debian.ts';
 import {
   auditAptPoolFileCollisions,
+  type DebFileIndex,
   getExactPackageArtifacts,
   getRetainedReleaseAssetFilenames,
   isExternalPackage,
@@ -468,6 +469,45 @@ test('auditAptPoolFileCollisions detects overlapping files without Replaces/Conf
 
     const allowed = auditAptPoolFileCollisions(tmpDir, [debA, debC]);
     expect(allowed).toEqual([]);
+
+    // Incremental file-index: populate cache from debA, then check debB/debC without debA on disk
+    const builtIndex: DebFileIndex = {};
+    const initial = auditAptPoolFileCollisions(tmpDir, [debA], undefined, undefined, builtIndex);
+    expect(initial).toEqual([]);
+    expect(builtIndex[debA]).toBeDefined();
+    expect(builtIndex[debA].paths.some((p) => p.endsWith('bin/shared-bin'))).toBeTrue();
+
+    const preA = [
+      {
+        debName: debA,
+        controlInfo: 'Package: alpha\nVersion: 1.0\nArchitecture: aarch64\nDescription: test',
+        size: 0,
+        md5: '',
+        sha256: builtIndex[debA].sha256,
+      },
+    ];
+    const cachedOut: DebFileIndex = {};
+    const cachedCollisions = auditAptPoolFileCollisions(
+      tmpDir,
+      [debB],
+      builtIndex,
+      preA,
+      cachedOut,
+    );
+    expect(cachedCollisions.length).toBe(1);
+    expect(cachedCollisions[0]).toContain('bin/shared-bin');
+    expect(cachedOut[debA]).toEqual(builtIndex[debA]);
+    expect(cachedOut[debB]).toBeDefined();
+
+    const cachedAllowed = auditAptPoolFileCollisions(tmpDir, [debC], builtIndex, preA);
+    expect(cachedAllowed).toEqual([]);
+
+    // Mismatched sha256 in cachedFileIndex must be ignored
+    const staleIndex: DebFileIndex = {
+      [debA]: { ...builtIndex[debA], sha256: '0000000000000000' },
+    };
+    const ignoredStale = auditAptPoolFileCollisions(tmpDir, [debB], staleIndex, preA);
+    expect(ignoredStale).toEqual([]);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

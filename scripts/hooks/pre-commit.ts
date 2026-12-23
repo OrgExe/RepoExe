@@ -73,10 +73,12 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       }
       const checkTypes = await $`bun check`.nothrow().quiet();
       if (checkTypes.exitCode !== 0) {
-        console.error(
-          `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout.toString()}${checkTypes.stderr.toString()}`,
-        );
-        console.error('\n❌ Pre-commit type checks failed.');
+        if (!options?.quiet) {
+          console.error(
+            `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout.toString()}${checkTypes.stderr.toString()}`,
+          );
+          console.error('\n❌ Pre-commit type checks failed.');
+        }
         return false;
       }
     }
@@ -88,10 +90,12 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       }
       const lintRes = await $`bun lint`.nothrow().quiet();
       if (lintRes.exitCode !== 0) {
-        console.error(
-          `=== Bun Lint Check Failed (Exit: ${lintRes.exitCode}) ===\n${lintRes.stdout.toString()}${lintRes.stderr.toString()}`,
-        );
-        console.error('\n❌ Pre-commit lint checks failed.');
+        if (!options?.quiet) {
+          console.error(
+            `=== Bun Lint Check Failed (Exit: ${lintRes.exitCode}) ===\n${lintRes.stdout.toString()}${lintRes.stderr.toString()}`,
+          );
+          console.error('\n❌ Pre-commit lint checks failed.');
+        }
         return false;
       }
     }
@@ -103,10 +107,12 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       }
       const checkResult = await $`bun scripts/cli/build.ts check`.nothrow();
       if (checkResult.exitCode !== 0) {
-        console.error(
-          `=== Health Check Failed (Exit: ${checkResult.exitCode}) ===\n${checkResult.stdout.toString()}${checkResult.stderr.toString()}`,
-        );
-        console.error('\n❌ Health check failed.');
+        if (!options?.quiet) {
+          console.error(
+            `=== Health Check Failed (Exit: ${checkResult.exitCode}) ===\n${checkResult.stdout.toString()}${checkResult.stderr.toString()}`,
+          );
+          console.error('\n❌ Health check failed.');
+        }
         return false;
       }
     }
@@ -142,10 +148,12 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
               const res = await $`${actionlintBin} ${args}`.cwd(tmpRoot).nothrow().quiet();
 
               if (res.exitCode !== 0) {
-                console.error(
-                  `=== Actionlint Check Failed (Exit: ${res.exitCode}) ===\n${res.stdout.toString()}${res.stderr.toString()}`,
-                );
-                console.error('\n❌ Workflow checks failed.');
+                if (!options?.quiet) {
+                  console.error(
+                    `=== Actionlint Check Failed (Exit: ${res.exitCode}) ===\n${res.stdout.toString()}${res.stderr.toString()}`,
+                  );
+                  console.error('\n❌ Workflow checks failed.');
+                }
                 return false;
               }
             }
@@ -157,8 +165,10 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
           if (isTermux && hasShellcheck) {
             const scRes = await validateWorkflowScripts(stagedWorkflowDir);
             if (!scRes.ok) {
-              console.error(`=== Workflow Shellcheck Failed ===\n${scRes.errors.join('\n\n')}`);
-              console.error('\n❌ Workflow shellcheck checks failed.');
+              if (!options?.quiet) {
+                console.error(`=== Workflow Shellcheck Failed ===\n${scRes.errors.join('\n\n')}`);
+                console.error('\n❌ Workflow shellcheck checks failed.');
+              }
               return false;
             }
           }
@@ -181,10 +191,12 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       }
       const testResult = await $`bun test --parallel`.nothrow();
       if (testResult.exitCode !== 0) {
-        console.error(
-          `=== Unit Tests Failed (Exit: ${testResult.exitCode}) ===\n${testResult.stdout.toString()}${testResult.stderr.toString()}`,
-        );
-        console.error('\n❌ Unit test suite failed.');
+        if (!options?.quiet) {
+          console.error(
+            `=== Unit Tests Failed (Exit: ${testResult.exitCode}) ===\n${testResult.stdout.toString()}${testResult.stderr.toString()}`,
+          );
+          console.error('\n❌ Unit test suite failed.');
+        }
         return false;
       }
     }

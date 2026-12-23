@@ -12,7 +12,7 @@ runs:
     - name: Create and Enable Swap File
       shell: bash
       run: |
-        echo "⚡ Allocating ${{ inputs.size }} swap file..."
+        echo "Allocating ${{ inputs.size }} swap file..."
         SWAPFILE="/swapfile_${{ inputs.size }}"
         if [ ! -f "$SWAPFILE" ]; then
           sudo fallocate -l ${{ inputs.size }} "$SWAPFILE" || sudo dd if=/dev/zero of="$SWAPFILE" bs=1M count=4096

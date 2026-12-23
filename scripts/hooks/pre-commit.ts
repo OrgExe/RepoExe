@@ -69,7 +69,7 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
     // 2. Incremental TypeScript type check via native bun check
     if (!options?.skipTypeCheck) {
       if (!options?.quiet) {
-        console.log('⚡ Running incremental type check via bun check...');
+        console.log('Running incremental type check via bun check...');
       }
       const checkTypes = await $`bun check`.nothrow().quiet();
       if (checkTypes.exitCode !== 0) {

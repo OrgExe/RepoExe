@@ -40,6 +40,12 @@ import {
   parseFilenameDebVersion,
   resolveAndFetchBuildDependencies,
 } from '../core/fetcher.ts';
+import {
+  ciGroupEnd,
+  ciGroupStart,
+  getGitMirrorConfigArgs,
+  resolveMirrorUrls,
+} from '../core/mirrors.ts';
 import { computeStateHash, parseRecipe } from '../core/parser.ts';
 import {
   copyTreePreservingLinks,
@@ -274,8 +280,10 @@ export function fetchAndPrepareSource(
   const candidateUrls: string[] = [];
   const addCandidate = (url: string): void => {
     const formatted = url.replace(/\{version\}/g, recipe.version);
-    if (!candidateUrls.includes(formatted)) {
-      candidateUrls.push(formatted);
+    for (const expanded of resolveMirrorUrls(formatted)) {
+      if (!candidateUrls.includes(expanded)) {
+        candidateUrls.push(expanded);
+      }
     }
   };
 
@@ -284,20 +292,6 @@ export function fetchAndPrepareSource(
   }
   for (const m of recipe.mirrors || []) {
     addCandidate(m);
-  }
-
-  // Automatic well-known mirror expansions
-  for (const u of [...candidateUrls]) {
-    const gnuMatch = u.match(/^https?:\/\/(?:ftp|ftpmirror)\.gnu\.org\/gnu\/(.*)$/);
-    if (gnuMatch) {
-      addCandidate(`https://ftpmirror.gnu.org/gnu/${gnuMatch[1]}`);
-      addCandidate(`https://ftp.gnu.org/gnu/${gnuMatch[1]}`);
-      addCandidate(`https://mirrors.kernel.org/gnu/${gnuMatch[1]}`);
-    }
-    const sfMatch = u.match(/^https?:\/\/downloads\.sourceforge\.net\/(.*)$/);
-    if (sfMatch) {
-      addCandidate(`https://versaweb.dl.sourceforge.net/${sfMatch[1]}`);
-    }
   }
 
   const ghToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
@@ -317,7 +311,13 @@ export function fetchAndPrepareSource(
       }
       mkdirSync(srcExtractDir, { recursive: true });
 
-      const gitExtraArgs: string[] = ['-c', 'advice.detachedHead=false'];
+      const gitExtraArgs: string[] = [
+        '-c',
+        'advice.detachedHead=false',
+        '-c',
+        'advice.defaultBranchName=false',
+        ...getGitMirrorConfigArgs(),
+      ];
       if (ghToken && isGithubHttpsUrl(srcUrl.split('#')[0])) {
         const basicAuth = Buffer.from(`x-access-token:${ghToken}`).toString('base64');
         gitExtraArgs.push(
@@ -330,7 +330,7 @@ export function fetchAndPrepareSource(
       if (srcUrl.includes('#')) {
         const [repoUrl, ref] = srcUrl.split('#');
         if (ref.length === 40 && /^[0-9a-fA-F]+$/.test(ref)) {
-          let res = spawnSync('git', ['init', srcExtractDir], { stdio: 'inherit' });
+          let res = spawnSync('git', ['init', '-q', srcExtractDir], { stdio: 'inherit' });
           if (res.status === 0) {
             res = spawnSync('git', ['-C', srcExtractDir, 'remote', 'add', 'origin', repoUrl], {
               stdio: 'inherit',
@@ -338,7 +338,17 @@ export function fetchAndPrepareSource(
             if (res.status === 0) {
               res = spawnSync(
                 'git',
-                [...gitExtraArgs, '-C', srcExtractDir, 'fetch', '--depth', '1', 'origin', ref],
+                [
+                  ...gitExtraArgs,
+                  '-C',
+                  srcExtractDir,
+                  'fetch',
+                  '-q',
+                  '--depth',
+                  '1',
+                  'origin',
+                  ref,
+                ],
                 {
                   stdio: 'inherit',
                 },
@@ -495,15 +505,22 @@ export function fetchAndPrepareSource(
   }
 
   // Apply patches strictly from the pre-hashed in-memory snapshot
-  for (const [patch, patchBytes] of patchSnapshots.entries()) {
-    console.log(`⚡ Applying patch: ${patch}...`);
-    const patchRes = spawnSync('patch', ['-p1'], {
-      cwd: workDir,
-      input: patchBytes,
-      stdio: ['pipe', 'inherit', 'inherit'],
-    });
-    if (patchRes.status !== 0) {
-      throw new Error(`Failed to apply patch ${patch} for ${recipe.name}`);
+  if (patchSnapshots.size > 0) {
+    ciGroupStart(`[${recipe.name}] Applying ${patchSnapshots.size} patch(es)`);
+    try {
+      for (const [patch, patchBytes] of patchSnapshots.entries()) {
+        console.log(`[${recipe.name}] Applying patch: ${patch}...`);
+        const patchRes = spawnSync('patch', ['-p1'], {
+          cwd: workDir,
+          input: patchBytes,
+          stdio: ['pipe', 'inherit', 'inherit'],
+        });
+        if (patchRes.status !== 0) {
+          throw new Error(`Failed to apply patch ${patch} for ${recipe.name}`);
+        }
+      }
+    } finally {
+      ciGroupEnd();
     }
   }
 
@@ -2404,53 +2421,51 @@ export async function simulateDryRun(
   force: boolean = false,
 ): Promise<void> {
   console.log(`\n============================================================`);
-  console.log(`🔍 [DRY-RUN SIMULATION] ${recipe.name} (${command.toUpperCase()})`);
+  console.log(`[DRY-RUN SIMULATION] ${recipe.name} (${command.toUpperCase()})`);
   console.log(`============================================================`);
 
-  console.log(`📦 Package:       ${recipe.name}`);
-  console.log(`🔖 Version:       ${recipe.version}`);
-  console.log(`🔄 Revision:      ${recipe.revision}`);
-  console.log(`⏳ Epoch:         ${recipe.epoch}`);
-  console.log(`🏛️ Architecture:  ${recipe.arch || 'aarch64'}`);
-  console.log(`📁 Formats:       ${(recipe.formats || ['apt']).join(', ')}`);
+  console.log(`Package:       ${recipe.name}`);
+  console.log(`Version:       ${recipe.version}`);
+  console.log(`Revision:      ${recipe.revision}`);
+  console.log(`Epoch:         ${recipe.epoch}`);
+  console.log(`Architecture:  ${recipe.arch || 'aarch64'}`);
+  console.log(`Formats:       ${(recipe.formats || ['apt']).join(', ')}`);
   if (recipe.description) {
-    console.log(`📝 Description:   ${recipe.description}`);
+    console.log(`Description:   ${recipe.description}`);
   }
   if (recipe.homepage) {
-    console.log(`🌐 Homepage:      ${recipe.homepage}`);
+    console.log(`Homepage:      ${recipe.homepage}`);
   }
 
   const stateHash = recipe.state_hash || '';
-  console.log(`🔑 State Hash:    ${stateHash ? stateHash.slice(0, 16) + '...' : '(none)'}`);
+  console.log(`State Hash:    ${stateHash ? stateHash.slice(0, 16) + '...' : '(none)'}`);
   if (
     !force &&
     stateHash &&
     (await checkExistingReleaseHash(recipe.name, stateHash, recipe.arch, recipe))
   ) {
-    console.log(`⚡ Release State:  MATCHED EXISTING RELEASE (would skip without --force)`);
+    console.log(`Release State: MATCHED EXISTING RELEASE (would skip without --force)`);
   } else {
-    console.log(`⚡ Release State:  NEEDS BUILD (state hash differs or --force specified)`);
+    console.log(`Release State: NEEDS BUILD (state hash differs or --force specified)`);
   }
 
   const buildDeps = recipe.build_deps || [];
   const runDeps = recipe.deps || [];
-  console.log(`🔧 Build Deps:    ${buildDeps.length > 0 ? buildDeps.join(', ') : '(none)'}`);
-  console.log(`🔗 Runtime Deps:  ${runDeps.length > 0 ? runDeps.join(', ') : '(none)'}`);
+  console.log(`Build Deps:    ${buildDeps.length > 0 ? buildDeps.join(', ') : '(none)'}`);
+  console.log(`Runtime Deps:  ${runDeps.length > 0 ? runDeps.join(', ') : '(none)'}`);
 
   if (recipe.source) {
     const srcUrl = recipe.source.replace(/\{version\}/g, recipe.version);
-    console.log(`🌐 Source URL:    ${srcUrl}`);
-    console.log(`🛡️ Source SHA256: ${recipe.sha256 || '(unspecified)'}`);
+    console.log(`Source URL:    ${srcUrl}`);
+    console.log(`Source SHA256: ${recipe.sha256 || '(unspecified)'}`);
   } else {
-    console.log(`🌐 Source:        (local files only)`);
+    console.log(`Source:        (local files only)`);
   }
 
   const patchesToApply = resolveAndValidatePatches(recipe, pDir);
-  console.log(
-    `⚡ Patches:       ${patchesToApply.length > 0 ? patchesToApply.join(', ') : '(none)'}`,
-  );
+  console.log(`Patches:       ${patchesToApply.length > 0 ? patchesToApply.join(', ') : '(none)'}`);
 
-  console.log(`🛠️ Build Phases:`);
+  console.log(`Build Phases:`);
   for (const phase of ['prepare', 'configure', 'make', 'install']) {
     const cmd = recipe.phases?.[phase];
     if (cmd) {

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { resolveMirrorUrls } from '../core/mirrors.ts';
 import { parseRecipe } from '../core/parser.ts';
 
 export interface HealthReport {
@@ -96,6 +97,31 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
             throw new Error(
               `Invalid patch filename '${patch}' in '${pkgName}'. Patches must follow strict 4-digit zero-padded numbering (e.g. '0001-fix.patch').`,
             );
+          }
+        }
+
+        // Validate mirror:// URLs strictly against repo defaults (ignore caller env overlays)
+        const urlsToValidate: string[] = [];
+        if (typeof recipe.source === 'string' && recipe.source) {
+          urlsToValidate.push(recipe.source);
+        }
+        if (Array.isArray(recipe.sources)) {
+          for (const s of recipe.sources) {
+            if (typeof s === 'string' && s) {
+              urlsToValidate.push(s);
+            }
+          }
+        }
+        if (Array.isArray(recipe.mirrors)) {
+          for (const m of recipe.mirrors) {
+            if (typeof m === 'string' && m) {
+              urlsToValidate.push(m);
+            }
+          }
+        }
+        for (const rawUrl of urlsToValidate) {
+          if (rawUrl.trim().startsWith('mirror://')) {
+            resolveMirrorUrls(rawUrl, { ignoreEnv: true });
           }
         }
 

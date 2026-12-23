@@ -219,4 +219,58 @@ describe('health and cleanup helpers', (): void => {
       rmSync(testDir, { recursive: true, force: true });
     }
   });
+
+  it('validates mirror:// URLs against default mirrors and ignores env overlay', (): void => {
+    const testDir = join(process.env.TMPDIR || tmpdir(), `health-mirror-${Date.now()}`);
+    const pkgDir = join(testDir, 'mirrorpkg');
+    mkdirSync(pkgDir, { recursive: true });
+    const prevEnv = process.env.REPOEXE_MIRRORS_JSON;
+    process.env.REPOEXE_MIRRORS_JSON = JSON.stringify({
+      customenv: ['https://local.example/'],
+    });
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      writeFileSync(
+        join(pkgDir, 'recipe.ts'),
+        `export default {
+  name: 'mirrorpkg',
+  version: '1.0.0',
+  revision: 0,
+  arch: 'aarch64',
+  description: 'valid mirror pkg',
+  source: 'mirror://gnu/hello/hello-{version}.tar.gz',
+  mirrors: ['mirror://customenv/hello.tar.gz'],
+  phases: { make: 'echo 1' },
+};
+`,
+      );
+      expect(() => auditRepositoryHealth(testDir)).toThrow(/Unknown mirror group 'customenv'/);
+
+      writeFileSync(
+        join(pkgDir, 'recipe.ts'),
+        `export default {
+  name: 'mirrorpkg',
+  version: '1.0.0',
+  revision: 0,
+  arch: 'aarch64',
+  description: 'valid mirror pkg',
+  source: 'mirror://gnu/hello/hello-{version}.tar.gz',
+  mirrors: ['mirror://kernel/utils/hello-{version}.tar.gz'],
+  phases: { make: 'echo 1' },
+};
+`,
+      );
+      const report = auditRepositoryHealth(testDir);
+      expect(report.valid_packages).toBe(1);
+    } finally {
+      console.error = origError;
+      if (prevEnv === undefined) {
+        delete process.env.REPOEXE_MIRRORS_JSON;
+      } else {
+        process.env.REPOEXE_MIRRORS_JSON = prevEnv;
+      }
+      rmSync(testDir, { recursive: true, force: true });
+    }
+  });
 });

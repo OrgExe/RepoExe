@@ -186,7 +186,7 @@ export function setupBionicCompat(targetArch: string = 'aarch64'): void {
 
   if (!existsSync(cachedObj) || !existsSync(cachedLib)) {
     console.log(
-      `⚡ Compiling universal Bionic compat library for ${normArch} (Hash: ${srcHash})...`,
+      `[compat] Compiling universal Bionic compat library for ${normArch} (Hash: ${srcHash})...`,
     );
     const resCc = spawnSync(
       ndkClang,

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'bun-canary',
   version: '1.5.0-canary.20261222.1',
-  revision: 0,
+  revision: 1,
   arch: ['aarch64', 'x86_64'],
   heavy_build: true,
   auto_update: true,

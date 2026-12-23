@@ -707,14 +707,6 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Restore Retained Release Deb Cache
-        uses: actions/cache@v6
-        with:
-          path: artifacts
-          key: site-artifacts-cache-${{ github.run_id }}
-          restore-keys: |
-            site-artifacts-cache-
-
       - name: Download Available Build Artifacts
         uses: actions/download-artifact@v8
         with:

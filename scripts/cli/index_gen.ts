@@ -36,6 +36,7 @@ import {
   type DebControlRelations,
   doesRelationListMatchTarget,
   extractDebRelations,
+  parseDebControlTextRelations,
   parseFilenameDebVersion,
 } from '../core/fetcher.ts';
 import { parseRecipe } from '../core/parser.ts';
@@ -988,12 +989,51 @@ async function downloadReleaseAssetBuffer(
   }
 }
 
+export const FILE_INDEX_ASSET_NAME = 'file-index.json.gz';
+
+export interface DebFileIndexEntry {
+  sha256: string;
+  arch: string;
+  paths: string[];
+}
+
+export type DebFileIndex = Record<string, DebFileIndexEntry>;
+
+function extractDebFilePaths(debPath: string): string[] | null {
+  const listRes = spawnSync('dpkg-deb', ['-c', debPath], { encoding: 'utf-8' });
+  if (listRes.status !== 0 || !listRes.stdout) {
+    return null;
+  }
+  const paths: string[] = [];
+  for (const line of listRes.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('d')) {
+      continue;
+    }
+    const match = trimmed.match(/^\S+\s+\S+\s+\d+\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
+    if (!match?.[1]) {
+      continue;
+    }
+    let p = match[1];
+    const arrowIdx = p.indexOf(' -> ');
+    if (arrowIdx !== -1) {
+      p = p.slice(0, arrowIdx);
+    }
+    p = p.replace(/^\.\//, '');
+    if (p) {
+      paths.push(p);
+    }
+  }
+  return paths;
+}
+
 export async function fetchExistingReleaseAssetsToArtifacts(
   artPath: string,
   eligibleStagedDebs?: Set<string>,
   allStagedDebs?: string[],
   retainedRemoteDir?: string,
   precomputedEntriesOut?: PrecomputedAptEntry[],
+  fileIndexOut?: DebFileIndex,
 ): Promise<Map<string, ReleaseAssetInfo[]>> {
   const assetMap = new Map<string, ReleaseAssetInfo[]>();
   if (process.env.REPOEXE_SKIP_REMOTE === '1') {
@@ -1077,6 +1117,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
 
   const ghToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   const cachedAptIndex = new Map<string, PrecomputedAptEntry>();
+  const cachedFileIndex: DebFileIndex = {};
   if (precomputedEntriesOut) {
     for (const rel of releases) {
       if (rel.draft) {
@@ -1097,26 +1138,56 @@ export async function fetchExistingReleaseAssetsToArtifacts(
           (a) => a.name === 'Packages.gz' && (!('state' in a) || a.state === 'uploaded'),
         ) ||
         assets.find((a) => a.name === 'Packages' && (!('state' in a) || a.state === 'uploaded'));
-      if (!pkgAsset) {
-        continue;
-      }
-      const buf = await downloadReleaseAssetBuffer(pkgAsset, ghToken);
-      if (!buf) {
-        continue;
-      }
-      try {
-        const text =
-          pkgAsset.name === 'Packages.gz'
-            ? Buffer.from(Bun.gunzipSync(new Uint8Array(buf))).toString('utf-8')
-            : buf.toString('utf-8');
-        for (const [debName, entry] of parseAptPackagesIndex(text)) {
-          cachedAptIndex.set(debName, entry);
+      if (pkgAsset) {
+        const buf = await downloadReleaseAssetBuffer(pkgAsset, ghToken);
+        if (buf) {
+          try {
+            const text =
+              pkgAsset.name === 'Packages.gz'
+                ? Buffer.from(Bun.gunzipSync(new Uint8Array(buf))).toString('utf-8')
+                : buf.toString('utf-8');
+            for (const [debName, entry] of parseAptPackagesIndex(text)) {
+              cachedAptIndex.set(debName, entry);
+            }
+          } catch {}
         }
-      } catch {}
+      }
+
+      if (fileIndexOut) {
+        const fileIndexAsset = assets.find(
+          (a) => a.name === FILE_INDEX_ASSET_NAME && (!('state' in a) || a.state === 'uploaded'),
+        );
+        if (fileIndexAsset) {
+          const buf = await downloadReleaseAssetBuffer(fileIndexAsset, ghToken);
+          if (buf) {
+            try {
+              const jsonText = Buffer.from(Bun.gunzipSync(new Uint8Array(buf))).toString('utf-8');
+              const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+              for (const [debName, rawEntry] of Object.entries(parsed)) {
+                if (
+                  rawEntry &&
+                  typeof rawEntry === 'object' &&
+                  typeof (rawEntry as DebFileIndexEntry).sha256 === 'string' &&
+                  typeof (rawEntry as DebFileIndexEntry).arch === 'string' &&
+                  Array.isArray((rawEntry as DebFileIndexEntry).paths)
+                ) {
+                  cachedFileIndex[debName] = rawEntry as DebFileIndexEntry;
+                }
+              }
+            } catch {}
+          }
+        }
+      }
     }
     if (cachedAptIndex.size > 0) {
       console.log(
         `⚡ Loaded ${cachedAptIndex.size} cached APT package entries from published apt-* indexes.`,
+      );
+    }
+    const cachedFileCount = Object.keys(cachedFileIndex).length;
+    if (fileIndexOut && cachedFileCount > 0) {
+      console.log(
+        `⚡ Loaded ${cachedFileCount} cached file-list entries from published ${FILE_INDEX_ASSET_NAME} indexes.`,
       );
     }
   }
@@ -1206,8 +1277,18 @@ export async function fetchExistingReleaseAssetsToArtifacts(
             assetDigest.slice('sha256:'.length).toLowerCase() === cached.sha256.toLowerCase());
         const sizeMatches = cached !== undefined && (assetSize === 0 || cached.size === assetSize);
 
-        if (cached && sizeMatches && digestMatches) {
+        const cachedFiles = fileIndexOut ? cachedFileIndex[name] : undefined;
+        const hasValidCachedFiles =
+          !fileIndexOut ||
+          (cachedFiles !== undefined &&
+            cached !== undefined &&
+            cachedFiles.sha256.toLowerCase() === cached.sha256.toLowerCase());
+
+        if (cached && sizeMatches && digestMatches && hasValidCachedFiles) {
           precomputedEntriesOut!.push(cached);
+          if (fileIndexOut && cachedFiles) {
+            fileIndexOut[name] = cachedFiles;
+          }
           continue;
         }
 
@@ -1241,7 +1322,13 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   return assetMap;
 }
 
-export function auditAptPoolFileCollisions(aptStaging: string, debFiles: string[]): string[] {
+export function auditAptPoolFileCollisions(
+  aptStaging: string,
+  debFiles: string[],
+  cachedFileIndex?: DebFileIndex,
+  precomputedEntries?: PrecomputedAptEntry[],
+  fileIndexOut?: DebFileIndex,
+): string[] {
   interface DebPoolEntry {
     file: string;
     arch: string;
@@ -1249,6 +1336,8 @@ export function auditAptPoolFileCollisions(aptStaging: string, debFiles: string[
     paths: string[];
   }
   const entries: DebPoolEntry[] = [];
+  const physicalDebs = new Set(debFiles);
+
   for (const f of debFiles) {
     const full = join(aptStaging, f);
     const rel = extractDebRelations(full);
@@ -1257,31 +1346,40 @@ export function auditAptPoolFileCollisions(aptStaging: string, debFiles: string[
     }
     const rawArch = extractDebArch(full);
     const arch = rawArch === 'all' ? 'all' : normalizeArch(rawArch);
-    const listRes = spawnSync('dpkg-deb', ['-c', full], { encoding: 'utf-8' });
-    if (listRes.status !== 0 || !listRes.stdout) {
+    const paths = extractDebFilePaths(full);
+    if (!paths) {
       continue;
     }
-    const paths: string[] = [];
-    for (const line of listRes.stdout.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('d')) {
-        continue;
-      }
-      const match = trimmed.match(/^\S+\s+\S+\s+\d+\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
-      if (!match?.[1]) {
-        continue;
-      }
-      let p = match[1];
-      const arrowIdx = p.indexOf(' -> ');
-      if (arrowIdx !== -1) {
-        p = p.slice(0, arrowIdx);
-      }
-      p = p.replace(/^\.\//, '');
-      if (p) {
-        paths.push(p);
-      }
+    if (fileIndexOut) {
+      const sha256 = new Bun.CryptoHasher('sha256').update(readFileSync(full)).digest('hex');
+      fileIndexOut[f] = { sha256, arch, paths };
     }
     entries.push({ file: f, arch, rel, paths });
+  }
+
+  if (cachedFileIndex && precomputedEntries) {
+    for (const pre of precomputedEntries) {
+      if (physicalDebs.has(pre.debName)) {
+        continue;
+      }
+      const cached = cachedFileIndex[pre.debName];
+      if (!cached || cached.sha256.toLowerCase() !== pre.sha256.toLowerCase()) {
+        continue;
+      }
+      const rel = parseDebControlTextRelations(
+        pre.controlInfo,
+        pre.debName.split('_')[0],
+        parseFilenameDebVersion(pre.debName),
+      );
+      if (!rel.pkg) {
+        continue;
+      }
+      const arch = cached.arch === 'all' ? 'all' : normalizeArch(cached.arch);
+      if (fileIndexOut) {
+        fileIndexOut[pre.debName] = cached;
+      }
+      entries.push({ file: pre.debName, arch, rel, paths: cached.paths });
+    }
   }
 
   const conflictsAllowOverlap = (a: DebControlRelations, b: DebControlRelations): boolean =>
@@ -2990,6 +3088,7 @@ export async function prepareSite(
     // 2. Fetch existing release assets (reusing published apt-* Packages metadata where valid)
     let releaseAssetMap = new Map<string, ReleaseAssetInfo[]>();
     const precomputedEntries: PrecomputedAptEntry[] = [];
+    const cachedFileIndex: DebFileIndex = {};
     if (!shouldSkipRemote) {
       try {
         releaseAssetMap = await fetchExistingReleaseAssetsToArtifacts(
@@ -2998,6 +3097,7 @@ export async function prepareSite(
           allStagedDebs,
           runRetainedDir,
           precomputedEntries,
+          cachedFileIndex,
         );
       } catch (err: unknown) {
         throw new Error(
@@ -3065,7 +3165,14 @@ export async function prepareSite(
       ? readdirSync(aptStaging).filter((f) => f.endsWith('.deb'))
       : [];
 
-    const poolCollisions = auditAptPoolFileCollisions(aptStaging, debFiles);
+    const updatedFileIndex: DebFileIndex = {};
+    const poolCollisions = auditAptPoolFileCollisions(
+      aptStaging,
+      debFiles,
+      cachedFileIndex,
+      precomputedEntries,
+      updatedFileIndex,
+    );
     if (poolCollisions.length > 0) {
       throw new Error(`APT pool file collision(s) detected:\n  - ${poolCollisions.join('\n  - ')}`);
     }
@@ -3085,7 +3192,27 @@ export async function prepareSite(
     const requireSigned =
       Boolean(process.env.GPG_PRIVATE_KEY) || process.env.REQUIRE_APT_SIGNING === 'true';
     for (const comp of components) {
-      generateFlatAptRepo(aptReleasesDir, comp, aptContext, requireSigned);
+      const suiteDir = generateFlatAptRepo(aptReleasesDir, comp, aptContext, requireSigned);
+      const compFileIndex: DebFileIndex = {};
+      for (const pool of aptContext.activePools.values()) {
+        for (const cand of pool) {
+          if ((cand.component || 'main') !== comp) {
+            continue;
+          }
+          const idxEntry = updatedFileIndex[cand.debName];
+          if (idxEntry) {
+            compFileIndex[cand.debName] = idxEntry;
+          }
+        }
+      }
+      const sortedIndex: DebFileIndex = {};
+      for (const key of Object.keys(compFileIndex).sort()) {
+        sortedIndex[key] = compFileIndex[key];
+      }
+      writeFileSync(
+        join(suiteDir, FILE_INDEX_ASSET_NAME),
+        Buffer.from(Bun.gzipSync(Buffer.from(JSON.stringify(sortedIndex), 'utf-8'))),
+      );
     }
 
     // Remove legacy site/apt pool so .deb binaries are served exclusively from GitHub Releases

@@ -1,5 +1,5 @@
 name: 'Free Disk Space'
-description: 'Removes unused runner SDKs and caches in parallel to free up ~25GB of disk space fast'
+description: 'Removes unused runner SDKs and caches to free up disk space reliably'
 
 runs:
   using: 'composite'
@@ -11,8 +11,20 @@ runs:
         echo "Disk space BEFORE:"
         df -h /
 
+        REMOVE_PATHS=(
+          /usr/share/dotnet
+          /usr/local/lib/android
+          /opt/ghc
+          "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}"
+          /usr/share/swift
+          /usr/share/powershell
+          /usr/local/share/boost
+          /usr/local/share/chromium
+          /usr/local/lib/node_modules
+        )
+
         sudo sh -c '
           for d in "$@"; do
             [ -e "$d" ] && setsid -f ionice -c 3 rm -rf "$d" >/dev/null 2>&1 </dev/null
           done
-        ' _ /usr/share/dotnet /usr/local/lib/android /opt/ghc "${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}"
+        ' _ "${REMOVE_PATHS[@]}"

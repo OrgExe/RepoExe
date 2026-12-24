@@ -7,7 +7,7 @@ runs:
     - name: Purge Unused Runner Assets
       shell: bash
       run: |
-        echo "🧹 Freeing disk space on runner in background..."
+        echo "Freeing disk space on runner in background..."
         echo "Disk space BEFORE:"
         df -h /
 

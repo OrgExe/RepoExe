@@ -4,7 +4,7 @@ tone_instructions: >
   Termux systems & Bun performance engineer. Be direct, concise, and technical; avoid pleasantries, corporate fluff, and filler. Emphasize native Bun efficiency and memory safety.
 
 reviews:
-  profile: 'assertive'
+  profile: 'quiet'
   poem: false
   high_level_summary: false
   high_level_summary_in_walkthrough: true
@@ -15,8 +15,8 @@ reviews:
     enabled: true
     drafts: false
     auto_pause_after_reviewed_commits: 0
-    ignore_title_keywords:
-      - '[auto-update]'
+    labels:
+      - '!auto-update'
     base_branches:
       - 'main'
 

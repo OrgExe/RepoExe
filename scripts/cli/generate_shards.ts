@@ -605,9 +605,23 @@ export async function getMissingReleasePackages(
 
     while (hasMore) {
       const apiUrl = `https://api.github.com/repos/${slug}/releases?per_page=100&page=${page}`;
-      const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(5000) });
-      if (!resp.ok) {
-        break;
+      let resp: Response | null = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(10000) });
+        if (resp.ok) {
+          break;
+        }
+        const retryable = resp.status === 403 || resp.status === 429 || resp.status >= 500;
+        if (!retryable || attempt === 3) {
+          break;
+        }
+        await Bun.sleep(attempt * 5000);
+      }
+      if (!resp || !resp.ok) {
+        console.warn(
+          `::warning:: Failed to fetch GitHub releases page ${page} (HTTP ${resp?.status ?? 'error'}); skipping missing-release sweep to avoid spurious rebuilds.`,
+        );
+        return [];
       }
       const releases = (await resp.json()) as Array<{
         tag_name?: string;

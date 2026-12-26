@@ -1084,27 +1084,38 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   const repoRoot = resolve('.');
   const pkgsDir = join(repoRoot, 'pkg');
 
-  const repoRes = spawnSync('gh', ['repo', 'view', '--json', 'name,owner'], { encoding: 'utf-8' });
-  if (repoRes.status !== 0) {
-    throw new Error(
-      `Failed to resolve GitHub repository via 'gh repo view': ${repoRes.stderr?.trim() || 'exit code ' + repoRes.status}`,
-    );
-  }
-
-  let owner: string;
-  let repoName: string;
-  try {
-    const repoInfo = JSON.parse(repoRes.stdout);
-    owner = repoInfo.owner?.login || repoInfo.owner;
-    repoName = repoInfo.name;
-    if (!owner || !repoName) {
-      throw new Error('Repository owner or name is missing from gh repo view output');
+  let owner = '';
+  let repoName = '';
+  const envRepo = (process.env.GITHUB_REPOSITORY || '').trim();
+  if (envRepo.includes('/')) {
+    const [envOwner, envName] = envRepo.split('/');
+    if (envOwner && envName) {
+      owner = envOwner;
+      repoName = envName;
     }
-  } catch (err) {
-    throw new Error(
-      `Failed to parse repository info from gh repo view: ${err instanceof Error ? err.message : String(err)}`,
-      { cause: err },
-    );
+  }
+  if (!owner || !repoName) {
+    const repoRes = spawnSync('gh', ['repo', 'view', '--json', 'name,owner'], {
+      encoding: 'utf-8',
+    });
+    if (repoRes.status !== 0) {
+      throw new Error(
+        `Failed to resolve GitHub repository via 'gh repo view': ${repoRes.stderr?.trim() || 'exit code ' + repoRes.status}`,
+      );
+    }
+    try {
+      const repoInfo = JSON.parse(repoRes.stdout);
+      owner = repoInfo.owner?.login || repoInfo.owner;
+      repoName = repoInfo.name;
+      if (!owner || !repoName) {
+        throw new Error('Repository owner or name is missing from gh repo view output');
+      }
+    } catch (err) {
+      throw new Error(
+        `Failed to parse repository info from gh repo view: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
+      );
+    }
   }
 
   let releases: Array<Record<string, any>>;
@@ -1718,29 +1729,41 @@ export async function prepareSite(
       const releaseAssetCache = new Map<string, LiveAssetInfo[]>();
       let releaseInventoryPrewarmed = false;
       try {
-        const repoRes = spawnSync('gh', ['repo', 'view', '--json', 'name,owner'], {
-          encoding: 'utf-8',
-        });
-        if (repoRes.status === 0 && repoRes.stdout) {
-          const repoInfo = JSON.parse(repoRes.stdout);
-          const owner = repoInfo.owner?.login || repoInfo.owner;
-          const repoName = repoInfo.name;
-          if (owner && repoName) {
-            const allReleases = fetchAllReleasesWithRetry(owner, repoName);
-            for (const rel of allReleases) {
-              const tag = String(rel.tag_name || '');
-              if (!tag) {
-                continue;
-              }
-              const uploaded = rel.draft
-                ? []
-                : ((rel.assets || []) as Array<LiveAssetInfo & { state?: string }>).filter(
-                    (a) => !('state' in a) || a.state === 'uploaded',
-                  );
-              releaseAssetCache.set(tag, uploaded);
-            }
-            releaseInventoryPrewarmed = true;
+        let owner = '';
+        let repoName = '';
+        const envRepo = (process.env.GITHUB_REPOSITORY || '').trim();
+        if (envRepo.includes('/')) {
+          const [envOwner, envName] = envRepo.split('/');
+          if (envOwner && envName) {
+            owner = envOwner;
+            repoName = envName;
           }
+        }
+        if (!owner || !repoName) {
+          const repoRes = spawnSync('gh', ['repo', 'view', '--json', 'name,owner'], {
+            encoding: 'utf-8',
+          });
+          if (repoRes.status === 0 && repoRes.stdout) {
+            const repoInfo = JSON.parse(repoRes.stdout);
+            owner = repoInfo.owner?.login || repoInfo.owner || '';
+            repoName = repoInfo.name || '';
+          }
+        }
+        if (owner && repoName) {
+          const allReleases = fetchAllReleasesWithRetry(owner, repoName);
+          for (const rel of allReleases) {
+            const tag = String(rel.tag_name || '');
+            if (!tag) {
+              continue;
+            }
+            const uploaded = rel.draft
+              ? []
+              : ((rel.assets || []) as Array<LiveAssetInfo & { state?: string }>).filter(
+                  (a) => !('state' in a) || a.state === 'uploaded',
+                );
+            releaseAssetCache.set(tag, uploaded);
+          }
+          releaseInventoryPrewarmed = true;
         }
       } catch (err: unknown) {
         console.warn(

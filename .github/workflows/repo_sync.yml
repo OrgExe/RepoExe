@@ -15,6 +15,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
   issues: write
 
 jobs:
@@ -37,7 +38,21 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile --silent
 
+      - name: Check for Active Main Builds
+        if: github.event_name == 'workflow_run'
+        id: active_builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ACTIVE_COUNT=$(gh run list --workflow build.yml --branch main --limit 20 --json status --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length')
+          echo "active_count=${ACTIVE_COUNT}" >> "$GITHUB_OUTPUT"
+          if [ "${ACTIVE_COUNT}" -gt 0 ]; then
+            echo "::notice::Skipping repo sync check: ${ACTIVE_COUNT} Build workflow run(s) on main are still queued or in progress."
+          fi
+
       - name: Compare Recipes Against Live APT Index
+        if: github.event_name != 'workflow_run' || steps.active_builds.outputs.active_count == '0'
         id: sync
         run: |
           set +e
@@ -48,6 +63,7 @@ jobs:
           cat drift.md
 
       - name: Open or Close Repo Drift Issue
+        if: github.event_name != 'workflow_run' || steps.active_builds.outputs.active_count == '0'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

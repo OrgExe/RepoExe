@@ -518,20 +518,53 @@ export function isRemoteAssetSatisfied(
   });
 }
 
+function fetchAllReleasesWithRetry(owner: string, repoName: string): Array<Record<string, any>> {
+  const maxAttempts = 3;
+  let lastStderr = '';
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const releasesRes = spawnSync(
+      'gh',
+      ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases`],
+      {
+        encoding: 'utf-8',
+        maxBuffer: 20 * 1024 * 1024,
+      },
+    );
+    if (releasesRes.status === 0) {
+      return parsePaginatedGhJsonArray(releasesRes.stdout);
+    }
+    lastStderr = releasesRes.stderr || `exit code ${releasesRes.status}`;
+    const isRateLimitOrTransient =
+      /rate limit|secondary rate limit|HTTP 403|HTTP 429|HTTP 5\d\d/i.test(lastStderr);
+    if (!isRateLimitOrTransient || attempt === maxAttempts) {
+      break;
+    }
+    const waitMs = attempt * 15000;
+    console.warn(
+      `::warning:: GitHub release discovery hit transient error (attempt ${attempt}/${maxAttempts}), retrying in ${waitMs / 1000}s...`,
+    );
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+  }
+  throw new Error(`GitHub release discovery failed: ${lastStderr}`);
+}
+
 export function filterPublishableArtifacts(
   matchingFiles: string[],
   artPath: string,
   repoRoot: string = resolve('.'),
   permittedCandidates?: Set<string> | string[],
+  sharedReleaseAssetCache?: Map<string, Array<{ name: string; size?: number; digest?: string }>>,
 ): string[] {
   const dag = new DependencyGraph(join(repoRoot, 'pkg'));
   const permittedSet = permittedCandidates ? new Set(permittedCandidates) : null;
-  const releaseAssetCache = new Map<string, Array<{ name: string }>>();
+  const releaseAssetCache =
+    sharedReleaseAssetCache ??
+    new Map<string, Array<{ name: string; size?: number; digest?: string }>>();
   const getReleaseAssets = (releaseTag: string): Array<{ name: string }> => {
     if (releaseAssetCache.has(releaseTag)) {
       return releaseAssetCache.get(releaseTag)!;
     }
-    let assets: Array<{ name: string }> = [];
+    let assets: Array<{ name: string; size?: number; digest?: string }> = [];
     try {
       const ghRes = spawnSync('gh', ['release', 'view', releaseTag, '--json', 'assets,isDraft'], {
         encoding: 'utf-8',
@@ -1074,26 +1107,14 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     );
   }
 
-  const releasesRes = spawnSync(
-    'gh',
-    ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases`],
-    {
-      encoding: 'utf-8',
-      maxBuffer: 20 * 1024 * 1024,
-    },
-  );
-  if (releasesRes.status !== 0) {
-    throw new Error(
-      `GitHub release discovery failed: ${releasesRes.stderr || 'exit code ' + releasesRes.status}`,
-    );
-  }
-
   let releases: Array<Record<string, any>>;
   try {
-    releases = parsePaginatedGhJsonArray(releasesRes.stdout);
+    releases = fetchAllReleasesWithRetry(owner, repoName);
   } catch (err) {
     throw new Error(
-      `Failed to parse paginated GitHub release inventory: ${err instanceof Error ? err.message : String(err)}`,
+      err instanceof Error
+        ? err.message
+        : `Failed to parse paginated GitHub release inventory: ${String(err)}`,
       { cause: err },
     );
   }
@@ -1689,8 +1710,52 @@ export async function prepareSite(
         (a, b) => (buildOrder.get(a.pkgName) ?? 9999) - (buildOrder.get(b.pkgName) ?? 9999),
       );
 
+      interface LiveAssetInfo {
+        name: string;
+        size?: number;
+        digest?: string;
+      }
+      const releaseAssetCache = new Map<string, LiveAssetInfo[]>();
+      let releaseInventoryPrewarmed = false;
+      try {
+        const repoRes = spawnSync('gh', ['repo', 'view', '--json', 'name,owner'], {
+          encoding: 'utf-8',
+        });
+        if (repoRes.status === 0 && repoRes.stdout) {
+          const repoInfo = JSON.parse(repoRes.stdout);
+          const owner = repoInfo.owner?.login || repoInfo.owner;
+          const repoName = repoInfo.name;
+          if (owner && repoName) {
+            const allReleases = fetchAllReleasesWithRetry(owner, repoName);
+            for (const rel of allReleases) {
+              const tag = String(rel.tag_name || '');
+              if (!tag) {
+                continue;
+              }
+              const uploaded = rel.draft
+                ? []
+                : ((rel.assets || []) as Array<LiveAssetInfo & { state?: string }>).filter(
+                    (a) => !('state' in a) || a.state === 'uploaded',
+                  );
+              releaseAssetCache.set(tag, uploaded);
+            }
+            releaseInventoryPrewarmed = true;
+          }
+        }
+      } catch (err: unknown) {
+        console.warn(
+          `::warning:: Could not prewarm release asset cache: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+
       const filesToFilter = allStagedDebs.filter((f) => uploadCandidateFiles.has(f));
-      for (const eligible of filterPublishableArtifacts(filesToFilter, artPath, repoRoot)) {
+      for (const eligible of filterPublishableArtifacts(
+        filesToFilter,
+        artPath,
+        repoRoot,
+        undefined,
+        releaseAssetCache,
+      )) {
         globalEligibleArtifacts.add(eligible);
       }
 
@@ -1974,15 +2039,13 @@ export async function prepareSite(
         });
       };
 
-      interface LiveAssetInfo {
-        name: string;
-        size?: number;
-        digest?: string;
-      }
-      const releaseAssetCache = new Map<string, LiveAssetInfo[]>();
       const getReleaseAssets = (releaseTag: string): LiveAssetInfo[] => {
         if (releaseAssetCache.has(releaseTag)) {
           return releaseAssetCache.get(releaseTag)!;
+        }
+        if (releaseInventoryPrewarmed) {
+          releaseAssetCache.set(releaseTag, []);
+          return [];
         }
         let assets: LiveAssetInfo[] = [];
         try {
@@ -2040,6 +2103,7 @@ export async function prepareSite(
                     artPath,
                     repoRoot,
                     globalEligibleArtifacts,
+                    releaseAssetCache,
                   );
                   globalEligibleArtifacts.clear();
                   for (const s of surviving) {
@@ -2148,6 +2212,7 @@ export async function prepareSite(
                       artPath,
                       repoRoot,
                       globalEligibleArtifacts,
+                      releaseAssetCache,
                     );
                     globalEligibleArtifacts.clear();
                     for (const s of surviving) {
@@ -2779,6 +2844,7 @@ export async function prepareSite(
                       artPath,
                       repoRoot,
                       globalEligibleArtifacts,
+                      releaseAssetCache,
                     );
                     globalEligibleArtifacts.clear();
                     for (const f of surviving) {
@@ -2810,6 +2876,7 @@ export async function prepareSite(
                   artPath,
                   repoRoot,
                   globalEligibleArtifacts,
+                  releaseAssetCache,
                 );
                 globalEligibleArtifacts.clear();
                 for (const f of surviving) {
@@ -2990,6 +3057,7 @@ export async function prepareSite(
                       artPath,
                       repoRoot,
                       globalEligibleArtifacts,
+                      releaseAssetCache,
                     );
                     globalEligibleArtifacts.clear();
                     for (const f of surviving) {

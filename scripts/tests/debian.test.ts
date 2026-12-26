@@ -914,8 +914,27 @@ describe('Debian Packaging & Reproducibility Helpers (scripts/builders/debian.ts
       });
       const root1 = join(tmp, 'build1');
       const st = join(root1, 'stage');
-      mkdirSync(join(st, 'usr', 'share', 'doc', 'pkg-common'), { recursive: true });
-      writeFileSync(join(st, 'usr', 'share', 'doc', 'pkg-common', 'README'), 'common\n');
+      mkdirSync(
+        join(st, 'data', 'data', 'com.termux', 'files', 'usr', 'share', 'doc', 'pkg-common'),
+        {
+          recursive: true,
+        },
+      );
+      writeFileSync(
+        join(
+          st,
+          'data',
+          'data',
+          'com.termux',
+          'files',
+          'usr',
+          'share',
+          'doc',
+          'pkg-common',
+          'README',
+        ),
+        'common\n',
+      );
       prepareDebianDir(recipe, root1, pkgDir, st);
       const debPath = join(outDir, 'pkg-common_1.2.3_aarch64.deb');
       process.env.SOURCE_DATE_EPOCH = '1700000000';
@@ -933,8 +952,35 @@ describe('Debian Packaging & Reproducibility Helpers (scripts/builders/debian.ts
       });
       const root2 = join(tmp, 'build2');
       const st2 = join(root2, 'stage');
-      mkdirSync(join(st2, 'usr', 'share', 'doc', 'pkg-added-after-ctx'), { recursive: true });
-      writeFileSync(join(st2, 'usr', 'share', 'doc', 'pkg-added-after-ctx', 'README'), 'added\n');
+      mkdirSync(
+        join(
+          st2,
+          'data',
+          'data',
+          'com.termux',
+          'files',
+          'usr',
+          'share',
+          'doc',
+          'pkg-added-after-ctx',
+        ),
+        { recursive: true },
+      );
+      writeFileSync(
+        join(
+          st2,
+          'data',
+          'data',
+          'com.termux',
+          'files',
+          'usr',
+          'share',
+          'doc',
+          'pkg-added-after-ctx',
+          'README',
+        ),
+        'added\n',
+      );
       prepareDebianDir(recipe2, root2, pkgDir, st2);
       buildAllDebs(recipe2, root2, outDir, 'aarch64');
 
@@ -1152,6 +1198,25 @@ describe('Debian Packaging & Reproducibility Helpers (scripts/builders/debian.ts
       } else {
         delete process.env.SOURCE_DATE_EPOCH;
       }
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects stray top-level entries outside DEBIAN/ and data/ when packing', (): void => {
+    const tmp = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'stray-root-test-'));
+    const pkgDir = join(tmp, 'pkg');
+    const stageDir = join(tmp, 'stage');
+    const outDir = join(tmp, 'out');
+    mkdirSync(pkgDir, { recursive: true });
+    mkdirSync(join(stageDir, 'home', 'builder', 'stage'), { recursive: true });
+    mkdirSync(outDir, { recursive: true });
+
+    try {
+      const recipe = createRecipe({ name: 'bad-destdir', version: '1.0', arch: 'aarch64' });
+      expect(() => buildDeb(recipe, tmp, outDir, 'aarch64', pkgDir)).toThrow(
+        /Invalid \.deb root entries in 'bad-destdir': home\./,
+      );
+    } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   });

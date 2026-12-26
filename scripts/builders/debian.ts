@@ -758,6 +758,18 @@ function assembleSingleDeb(
     }
   }
 
+  // Reject stray top-level entries outside DEBIAN/ and data/ (e.g., double-DESTDIR host paths)
+  if (!recipe.host_tools) {
+    const allowedRoots = new Set(['DEBIAN', 'data']);
+    const strayRoots = readdirSync(stageDir).filter((name) => !allowedRoots.has(name));
+    if (strayRoots.length > 0) {
+      throw new Error(
+        `Invalid .deb root entries in '${recipe.name}': ${strayRoots.join(', ')}. ` +
+          'Only DEBIAN/ and data/ (Termux $PREFIX) are allowed; check for doubled DESTDIR or stray host-path installs.',
+      );
+    }
+  }
+
   // Automated shebang and ELF cleaning before measuring Installed-Size
   sanitizeShebangs(stageDir);
   if (!recipe.host_tools) {

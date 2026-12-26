@@ -53,6 +53,7 @@ jobs:
       pull-requests: read
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      prereq_matrix: ${{ steps.matrix.outputs.prereq_matrix }}
       skip_build: ${{ steps.matrix.outputs.skip_build }}
       skip_upload_test: ${{ steps.matrix.outputs.skip_upload_test }}
       should_publish: ${{ steps.decision.outputs.should_publish }}
@@ -128,10 +129,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           JSON_OUT="$(bun run shards)"
-          MATRIX="$(echo "$JSON_OUT" | jq -c '.matrix')"
+          PREREQ_MATRIX="$(echo "$JSON_OUT" | jq -c '.prereq_matrix // []')"
+          MATRIX="$(echo "$JSON_OUT" | jq -c '.matrix // []')"
           SKIP_BUILD="$(echo "$JSON_OUT" | jq -r '.skip_build // false')"
           SKIP_UPLOAD_TEST="$(echo "$JSON_OUT" | jq -r '.skip_upload_test // false')"
           {
+            echo "prereq_matrix=${PREREQ_MATRIX}"
             echo "matrix=${MATRIX}"
             echo "skip_build=${SKIP_BUILD}"
             echo "skip_upload_test=${SKIP_UPLOAD_TEST}"
@@ -347,15 +350,140 @@ jobs:
           done
           exit $FAILED
 
-  build:
-    name: ${{ matrix.name }}
+  build-prereqs:
+    name: '${{ matrix.name }} (prereq)'
     needs: [generate-matrix, lint-audit, check, format, audit, test-suite]
     if: >-
       ${{ !inputs.skip_build
       && needs.generate-matrix.outputs.skip_build != 'true'
-      && needs.generate-matrix.outputs.matrix != '[]'
+      && needs.generate-matrix.outputs.prereq_matrix != '[]'
       && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include: ${{ fromJson(needs.generate-matrix.outputs.prereq_matrix) }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Prepare Workspace Permissions
+        run: |
+          git config --global advice.detachedHead false
+          mkdir -p build output build_logs .termux_deb_cache
+          sudo chmod -R 777 .
+
+      - name: Free Disk Space
+        if: matrix.free_space || matrix.heavy
+        uses: ./.github/actions/free-space
+
+      - name: Setup Memory & Swap
+        if: matrix.zram > 0 || matrix.swap > 0 || matrix.heavy
+        uses: ./.github/actions/setup-memory
+        with:
+          zram: ${{ matrix.zram }}
+          swap: ${{ matrix.swap }}
+
+      - name: Set up QEMU User Emulation
+        if: matrix.arch != 'x86_64' && matrix.arch != 'i686'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: needs.generate-matrix.outputs.docker_changed == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ensure Builder Image
+        env:
+          DOCKER_CHANGED: ${{ needs.generate-matrix.outputs.docker_changed }}
+        run: |
+          set -o pipefail
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          BUILDER_IMAGE="ghcr.io/${OWNER}/repoexe-builder:latest"
+          if [ "$DOCKER_CHANGED" = "true" ]; then
+            REPO_OWNER="${OWNER}" docker buildx bake --load --set "*.platform=linux/amd64" --set '*.cache-to=' builder
+          elif ! docker pull -q "$BUILDER_IMAGE"; then
+            REPO_OWNER="${OWNER}" docker buildx bake --load --set "*.platform=linux/amd64" --set '*.cache-to=' builder
+          fi
+
+      - name: Compile & Pack Prerequisite Package(s)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PKG_NAMES: ${{ matrix.packages || matrix.package }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          BUILD_FORCE: ${{ (inputs.force || matrix.force) && '--force' || '' }}
+        run: |
+          set -o pipefail
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          mkdir -p build_logs
+          read -r -a PKG_LIST <<< "${PKG_NAMES}"
+          EXTRA_ARGS=()
+          [ -n "${BUILD_FORCE}" ] && EXTRA_ARGS+=("${BUILD_FORCE}")
+          BUILD_FAILED=0
+          for p in "${PKG_LIST[@]}"; do
+            PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
+            if ! docker run --rm --init \
+              --volume /var/run/docker.sock:/var/run/docker.sock \
+              --volume "${{ github.workspace }}:/home/builder/RepoExe" \
+              --workdir /home/builder/RepoExe \
+              --env GH_TOKEN="${GH_TOKEN}" \
+              --env REPO_OWNER="${OWNER}" \
+              --env REPOEXE_DEB_CACHE="/home/builder/RepoExe/.termux_deb_cache" \
+              --env GITHUB_WORKSPACE="${{ github.workspace }}" \
+              "ghcr.io/${OWNER}/repoexe-builder:latest" \
+              sh -c 'pkg="$1"; arch="$2"; shift 2; bun scripts/cli/build.ts compile "pkg/${pkg}" --arch "${arch}" "$@" && bun scripts/cli/build.ts pack "pkg/${pkg}" --arch "${arch}" "$@"' -- "${p}" "${TARGET_ARCH}" "${EXTRA_ARGS[@]}" 2>&1 | tee -a "${PKG_LOG}"; then
+              printf '\n::error:: Prerequisite build or pack failed for %s\n' "${p}" | tee -a "${PKG_LOG}"
+              BUILD_FAILED=1
+            fi
+            rm -rf "build/build_${p}/src" 2>/dev/null || true
+          done
+          exit "${BUILD_FAILED}"
+
+      - name: Upload Prerequisite Package Artifact
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'package-artifact-prereq-${{ matrix.package }}-${{ matrix.arch }}'
+          path: output/
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Upload Prerequisite Build Log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'build-log-prereq-${{ matrix.package }}-${{ matrix.arch }}'
+          path: build_logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  build:
+    name: ${{ matrix.name }}
+    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build-prereqs]
+    if: >-
+      ${{ !cancelled()
+      && needs.generate-matrix.result == 'success'
+      && needs.lint-audit.result == 'success'
+      && needs.check.result == 'success'
+      && needs.format.result == 'success'
+      && needs.audit.result == 'success'
+      && needs.test-suite.result == 'success'
+      && !inputs.skip_build
+      && needs.generate-matrix.outputs.skip_build != 'true'
+      && needs.generate-matrix.outputs.matrix != '[]'
+      && (needs.build-prereqs.result == 'success' || needs.build-prereqs.result == 'skipped')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       max-parallel: 20
@@ -373,13 +501,21 @@ jobs:
           mkdir -p build output build_logs .sccache .gocache .gomodcache .cargoregistry .cargogit .cache .termux_deb_cache
           sudo chmod -R 777 .
 
+      - name: Download Prerequisite Package Artifacts
+        if: needs.build-prereqs.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-artifact-prereq-*
+          path: artifacts
+          merge-multiple: true
+
       - name: Restore Shared Termux Deb Cache
         uses: actions/cache/restore@v6
         with:
           path: .termux_deb_cache
-          key: termux-debs-${{ matrix.arch }}-${{ github.run_id }}
+          key: termux-debs-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-${{ github.run_id }}
           restore-keys: |
-            termux-debs-${{ matrix.arch }}-
+            termux-debs-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-
 
       - name: Free Disk Space
         if: matrix.free_space || matrix.heavy
@@ -403,9 +539,9 @@ jobs:
             .cargoregistry
             .cargogit
             .cache
-          key: build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-${{ github.sha }}
+          key: build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-${{ github.sha }}
           restore-keys: |
-            build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-
+            build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-
 
       - name: Fix Cache Permissions
         if: matrix.cache
@@ -440,9 +576,11 @@ jobs:
           BUILDER_IMAGE="ghcr.io/${OWNER}/repoexe-builder:latest"
           TESTER_IMAGE="ghcr.io/${OWNER}/repoexe-tester:latest"
 
+          BAKE_PLATFORM="linux/amd64"
+
           if [ "$DOCKER_CHANGED" = "true" ]; then
-            echo "🔨 Building builder & tester images locally with buildx bake..."
-            REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder tester
+            echo "🔨 Building builder & tester images locally for ${BAKE_PLATFORM} with buildx bake..."
+            REPO_OWNER="${OWNER}" docker buildx bake --load --set "*.platform=${BAKE_PLATFORM}" --set '*.cache-to=' builder tester
           else
             (
               docker pull -q "$TESTER_IMAGE" >/tmp/tester_pull.log 2>&1 || true
@@ -450,8 +588,8 @@ jobs:
             echo $! > /tmp/tester_pull.pid
 
             if ! docker pull -q "$BUILDER_IMAGE"; then
-              echo "🔨 Pull failed; building builder image locally with buildx bake..."
-              REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder
+              echo "🔨 Pull failed; building builder image locally for ${BAKE_PLATFORM} with buildx bake..."
+              REPO_OWNER="${OWNER}" docker buildx bake --load --set "*.platform=${BAKE_PLATFORM}" --set '*.cache-to=' builder
             fi
           fi
 
@@ -606,9 +744,10 @@ jobs:
               sleep 1
             done
           fi
+          BAKE_PLATFORM="linux/amd64"
           if ! docker image inspect "$TESTER_IMAGE" >/dev/null 2>&1; then
             if ! docker pull -q "$TESTER_IMAGE"; then
-              REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' tester
+              REPO_OWNER="${OWNER}" docker buildx bake --load --set "*.platform=${BAKE_PLATFORM}" --set '*.cache-to=' tester
             fi
           fi
           sudo chmod 666 /var/run/docker.sock 2>/dev/null || true
@@ -663,7 +802,7 @@ jobs:
         if: (github.ref == 'refs/heads/main' || github.event_name == 'push') && !cancelled()
         with:
           path: .termux_deb_cache
-          key: termux-debs-${{ matrix.arch }}-${{ github.run_id }}
+          key: termux-debs-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-${{ github.run_id }}
 
       - name: Save Toolchain & Build Caches
         uses: actions/cache/save@v6
@@ -676,13 +815,13 @@ jobs:
             .cargoregistry
             .cargogit
             .cache
-          key: build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-${{ github.sha }}
+          key: build-cache-${{ matrix.build_system }}-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-${{ github.sha }}
 
       - name: Save Package Build Artifact
         if: '!cancelled()'
         uses: actions/upload-artifact@v7
         with:
-          name: 'package-artifact-${{ matrix.package }}-${{ matrix.arch }}'
+          name: "package-artifact-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}"
           path: output_validated/
           retention-days: 1
           if-no-files-found: ignore
@@ -691,13 +830,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: 'build-log-${{ matrix.package }}-${{ matrix.arch }}'
+          name: "build-log-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}"
           path: build_logs/
           retention-days: 1
 
   publish-site:
     name: Index & Release Publish
-    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build]
+    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build-prereqs, build]
     if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
       group: release-inventory-publish

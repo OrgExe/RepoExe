@@ -326,6 +326,7 @@ export function normalizeRecipe(rawData: RecipeDefinition, pkgDir?: string): Pac
         : undefined,
     resources,
     heavy_build: Boolean(rawData.heavy_build ?? false),
+    host_tools: Boolean(rawData.host_tools ?? false),
     cache: Boolean(rawData.cache ?? false),
     auto_update: Boolean(rawData.auto_update ?? false),
     update_strategy: rawData.update_strategy ? String(rawData.update_strategy) : null,

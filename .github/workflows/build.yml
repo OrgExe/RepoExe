@@ -64,19 +64,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Purge Merged PR Caches
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "Cleaning up merged PR action caches..."
-          gh api "repos/${{ github.repository }}/actions/caches?per_page=100" --jq '.actions_caches[] | select(.ref | startswith("refs/pull/")) | .id' | while read -r cache_id; do
-            if [ -n "$cache_id" ]; then
-              echo "Deleting PR cache ID: $cache_id"
-              gh api --method DELETE "repos/${{ github.repository }}/actions/caches/$cache_id" || true
-            fi
-          done
-
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -1041,7 +1028,7 @@ jobs:
           gh label create "auto-update-failure" --color "d73a4a" --description "Automated package update PR failed verification" --force 2>/dev/null || true
 
           FAILED_DETAILS=$(gh run view "${{ github.run_id }}" --json jobs \
-            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- " + .name + ": " + .conclusion] | join("\n")' 2>/dev/null || true)
+            --jq '[.jobs[] | select(.conclusion == "failure") | "- " + .name + ": " + .conclusion] | join("\n")' 2>/dev/null || true)
           if [ -z "${FAILED_DETAILS}" ]; then
             FAILED_DETAILS="- Failed jobs: \`${FAILED_JOBS}\`"
           fi
@@ -1088,7 +1075,7 @@ jobs:
         run: |
           FAILED=0
           for res in "${RES_GATE}" "${RES_PUBLISH}" "${RES_DEPLOY}"; do
-            if [ "${res}" = "failure" ] || [ "${res}" = "cancelled" ]; then
+            if [ "${res}" = "failure" ]; then
               FAILED=1
             fi
           done
@@ -1115,7 +1102,7 @@ jobs:
           fi
 
           FAILED_DETAILS=$(gh run view "${{ github.run_id }}" --json jobs \
-            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- " + .name + ": " + .conclusion] | join("\n")' 2>/dev/null || true)
+            --jq '[.jobs[] | select(.conclusion == "failure") | "- " + .name + ": " + .conclusion] | join("\n")' 2>/dev/null || true)
           if [ -z "${FAILED_DETAILS}" ]; then
             FAILED_DETAILS="- build-gate: ${RES_GATE}, publish-site: ${RES_PUBLISH}, deploy-pages: ${RES_DEPLOY}"
           fi

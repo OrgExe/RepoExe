@@ -122,7 +122,12 @@ See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operation
 2. **Curated Atomic Commits:**
    - Every commit must be self-contained, compilable, and pass automated tests.
    - Do **NOT** push intermediate noise commits (`fix typo`, `lint`, `address comments`). Use `git commit --amend` or interactive rebase.
-   - Follow Conventional Commits (`feat(pkg): ...`, `fix(builder): ...`, `refactor(core): ...`).
+   - Follow compact commit and PR title formats (no filler words, no space after `:` for package versions/revisions):
+     - New package: `addpkg(<pkg>):<ver>` (e.g., `addpkg(adns):1.7.0`)
+     - Version bump: `bump(<pkg>):<ver>` or `bump(bulk):<N>`
+     - Revision bump: `revbump(<pkg>):r<rev>` or `revbump(bulk):<N>`
+     - Other changes: `<type>(<scope>):<summary>` (e.g., `fix(builder):<summary>`, `docs(contrib):<summary>`, `refactor(core):<summary>`)
+     - Keep commit subjects and PR titles identical and strictly matching the format above.
    - **CI Skip Flags (Commit Description):** External contributors cannot add PR labels on GitHub. Put a flag on its own line in the commit message body (never in the PR title or commit subject):
      - `%ci:skip-build` — skips package builds and the upload test.
      - `%ci:skip-upload-test` — skips only the version-bump upload test.

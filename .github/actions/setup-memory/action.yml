@@ -77,10 +77,19 @@ runs:
         fi
 
         echo "CPU: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs || true)"
-        swapon --show || true
 
-        echo "### 🛠️ Initial Memory & Swap Allocation" >> $GITHUB_STEP_SUMMARY
-        echo '```' >> $GITHUB_STEP_SUMMARY
-        free -h >> $GITHUB_STEP_SUMMARY
-        swapon --show >> $GITHUB_STEP_SUMMARY || true
-        echo '```' >> $GITHUB_STEP_SUMMARY
+        {
+          echo "### Memory & Swap"
+          echo '```'
+          free -h
+          echo ""
+          swapon --show || true
+          if [ "$ZRAM_GB" -gt 0 ] && command -v zramctl >/dev/null 2>&1; then
+            ZRAM_OUT="$(zramctl 2>/dev/null || true)"
+            if [ -n "$ZRAM_OUT" ]; then
+              echo ""
+              echo "$ZRAM_OUT"
+            fi
+          fi
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

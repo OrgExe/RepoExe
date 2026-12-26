@@ -760,7 +760,9 @@ function assembleSingleDeb(
 
   // Automated shebang and ELF cleaning before measuring Installed-Size
   sanitizeShebangs(stageDir);
-  cleanStageElfs(stageDir);
+  if (!recipe.host_tools) {
+    cleanStageElfs(stageDir);
+  }
 
   // Calculate Installed-Size in KiB
   let totalBytes = 0;

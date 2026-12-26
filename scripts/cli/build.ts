@@ -1198,7 +1198,9 @@ export async function executePack(
 
   const stageDir = join(destdir, 'stage');
 
-  sanitizeStagingElfs(stageDir);
+  if (!recipe.host_tools) {
+    sanitizeStagingElfs(stageDir);
+  }
   sanitizeShebangs(stageDir);
 
   const tmpPackDir = mkdtempSync(join(outputDir, '.tmp-pack-'));

@@ -528,6 +528,62 @@ export async function buildMatrixLayer(
   return shards;
 }
 
+export function splitMatrixByDeps(
+  shards: MatrixShard[],
+  dag: DependencyGraph,
+): { prereq_matrix: MatrixShard[]; matrix: MatrixShard[] } {
+  if (shards.length <= 1) {
+    return { prereq_matrix: [], matrix: shards };
+  }
+
+  // Map "<pkg>::<arch>" and "<pkg>::all" to the shard index providing that package
+  const providerIdx = new Map<string, number>();
+  for (let i = 0; i < shards.length; i++) {
+    const shard = shards[i];
+    const pkgs = shard.packages.split(/\s+/).filter(Boolean);
+    for (const pkg of pkgs) {
+      providerIdx.set(`${pkg}::${shard.arch}`, i);
+      if (shard.is_indep) {
+        providerIdx.set(`${pkg}::all`, i);
+      }
+    }
+  }
+
+  const prereqIndices = new Set<number>();
+  for (let i = 0; i < shards.length; i++) {
+    const shard = shards[i];
+    const pkgs = shard.packages.split(/\s+/).filter(Boolean);
+    for (const pkg of pkgs) {
+      const recipe = dag.recipes[pkg];
+      if (!recipe) {
+        continue;
+      }
+      const deps = dag.getRecipeDepNames(recipe, shard.arch, true, true);
+      for (const dep of deps) {
+        const idx = providerIdx.get(`${dep}::${shard.arch}`) ?? providerIdx.get(`${dep}::all`);
+        if (idx !== undefined && idx !== i) {
+          prereqIndices.add(idx);
+        }
+      }
+    }
+  }
+
+  if (prereqIndices.size === 0) {
+    return { prereq_matrix: [], matrix: shards };
+  }
+
+  const prereq_matrix: MatrixShard[] = [];
+  const matrix: MatrixShard[] = [];
+  for (let i = 0; i < shards.length; i++) {
+    if (prereqIndices.has(i)) {
+      prereq_matrix.push(shards[i]);
+    } else {
+      matrix.push(shards[i]);
+    }
+  }
+  return { prereq_matrix, matrix };
+}
+
 export async function getMissingReleasePackages(
   dag: DependencyGraph,
   repoSlug?: string,
@@ -861,10 +917,18 @@ async function main(): Promise<void> {
     }
   }
 
-  const matrix = skipBuild
+  const fullMatrix = skipBuild
     ? []
     : await buildMatrixLayer(targetPkgs, pkgsDir, dag, isExplicit, 20, historicalDurations);
-  console.log(JSON.stringify({ matrix, skip_build: skipBuild, skip_upload_test: skipUploadTest }));
+  const { prereq_matrix, matrix } = splitMatrixByDeps(fullMatrix, dag);
+  console.log(
+    JSON.stringify({
+      prereq_matrix,
+      matrix,
+      skip_build: skipBuild,
+      skip_upload_test: skipUploadTest,
+    }),
+  );
 }
 
 if (import.meta.main) {

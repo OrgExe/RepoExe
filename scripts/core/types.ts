@@ -106,6 +106,8 @@ export interface RecipeDefinition {
   maintainer_scripts?: Record<string, string>;
   resources?: ResourceConfig;
   heavy_build?: boolean;
+  /** Skip Bionic ELF validation/rewriting for packages that intentionally ship host build tools. */
+  host_tools?: boolean;
   cache?: boolean;
   auto_update?: boolean;
   update_strategy?: UpdateStrategy | (string & {}) | null;
@@ -208,6 +210,7 @@ export interface PackageRecipe {
   maintainer_scripts?: Record<string, string>;
   resources: ResourceConfig;
   heavy_build: boolean;
+  host_tools?: boolean;
   cache: boolean;
   auto_update: boolean;
   update_strategy: string | null;

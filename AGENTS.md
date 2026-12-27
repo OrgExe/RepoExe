@@ -9,13 +9,20 @@
 - **Recipe & Health Audit:** `bun run audit`
 - **Build CLI:** `bun run build`
 - **Generate Shards:** `bun run shards`
+- **ABI Check:** `bun run abi-check`
+- **Index (Site Prep):** `bun run index` (runs `prepareSite()` locally unless `--publish-apt` is passed)
+- **Site Build / Serve:** `bun run build:site`, `bun run serve:site`
+
+## 📦 Release & Publication Commands (Destructive)
+
+- **Prune Remote Assets:** `bun run prune` deletes orphaned GitHub Releases/tags and superseded `.deb` assets with no dry-run mode (and runs as publication outside CI). Only run it **after** `bun scripts/cli/index_gen.ts --publish-apt` succeeds so published APT `Packages` metadata never references deleted files.
 
 ## 🏗️ Architectural Constraints
 
 1.  **Site Directory:** The root `site/` folder is strictly for generated build artifacts (like `packages.json` and registry index HTML files) and is ignored in `.gitignore`. **All source files for the frontend (HTML/JS/CSS) and installation scripts must go in `scripts/site/`.** `scripts/cli/index_gen.ts` copies them over during CI.
 2.  **Staging Directories:** Any temporary directories created during generation (like `apt_staging`) must be added to `.gitignore`.
-3.  **Docker Builders:** All Docker configurations (e.g., `Dockerfile`, `runner.py`) must remain in `scripts/docker/` and are triggered by `docker.yml`. Tester image exclusively targets Bionic libc (`x11-repo`, `root-repo`) without `glibc-repo` or `glibc-runner`. Modifying `scripts/docker/` files returns an empty package matrix `[]` in `generate_shards.py` so package rebuilds are not falsely triggered.
-4.  **No `__init__.py` in Deb Roots:** When building `.deb` packages via `scripts/builders/debian.py`, ensure source recipe metadata (`recipe.ts`, `pkg.yml`, `__init__.py`) are excluded from the archive root to prevent `dpkg` read-only errors on Termux.
+3.  **Docker Builders:** All Docker configurations (`Dockerfile.builder`, `Dockerfile.tester`, `ndk-patches/`) must remain in `scripts/docker/` and are triggered by `.github/workflows/docker.yml`. Tester image exclusively targets Bionic libc (`x11-repo`, `root-repo`) without `glibc-repo` or `glibc-runner`. Modifying `scripts/docker/` files returns an empty package matrix `[]` in `scripts/cli/generate_shards.ts` so package rebuilds are not falsely triggered.
+4.  **No `__init__.py` in Deb Roots:** When building `.deb` packages via `scripts/builders/debian.ts`, ensure source recipe metadata (`recipe.ts`, `pkg.yml`, `__init__.py`) are excluded from the archive root to prevent `dpkg` read-only errors on Termux.
 5.  **GitHub Releases:** When using `gh release create` programmatically, do not pass `--clobber`. It is invalid for creation operations and causes silent failures.
 6.  **Binary Dependency Invariants:** Binary `DEBIAN/control` files strictly forbid architecture qualifiers (`[arch]`). All architecture qualifiers must be filtered and stripped at packaging time via `scripts/core/dependencies.ts`. The repository targets APT (`.deb`) exclusively.
 7.  **Bionic Compatibility Invariants:** All polyfill functions in `scripts/compat/bionic_compat.c` must compile with `-fvisibility=hidden` (`visibility("hidden")`) to prevent dynamically linked executables from exporting them and interposing over `libc.so` or external runtimes. External Bionic libc imports (`environ`, `__errno`, `__get_h_errno`) referenced inside hidden visibility regions must explicitly declare `visibility("default")`. Mathematical polyfills (`sincos`, `sincosf`) must use `optnone` / `optimize("O0")` to prevent compiler optimization loops.
@@ -27,6 +34,7 @@
 
 ## 🚀 Workflows & Runners
 
-- All orchestration, compilation, and audit jobs (`generate-matrix`, `lint-audit`, `test-suite`, `build`, `publish-site`) execute strictly on standard x86_64 runners via `ubuntu-latest`.
+- All orchestration, compilation, and audit jobs (`Matrix`, `Lint`, `Types`, `Format`, `Audit`, `Tests`, `Upload Preflight`, `build-prereqs`, `build`, `Upload Check`, `Publish`, `Deploy`, `Verify`, `Alert`) execute strictly on standard x86_64 runners via `ubuntu-latest`.
+- Required status checks on `main`: `Matrix`, `Lint`, `Tests`, `Verify`.
 - Builder and tester containers are compiled for `linux/amd64` using the official Google Android NDK cross-toolchain.
 - Cross-architecture verification and smoke tests utilize QEMU user emulation (`docker/setup-qemu-action@v3`) seamlessly on the x86_64 host.

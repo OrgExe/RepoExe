@@ -2,15 +2,31 @@
 
 ## Supported Versions
 
-RepoExe strives to keep packages updated. Security patches are typically only applied to the latest `main` branch components. Since the repository operates on a rolling release model via CI/CD, older releases are generally not supported for security backports.
+RepoExe operates on a rolling release model via CI/CD. Security fixes are applied to the latest `main` branch components only; older releases are not supported for backports.
+
+## Scope
+
+Security reports cover:
+
+- Package recipes and patches under `pkg/`
+- Build orchestration, dependency resolution, and sanitizers under `scripts/`
+- Repository installation script (`scripts/site/install`) and web registry (`scripts/site/`)
+- CI/CD workflows under `.github/workflows/`
+
+For vulnerabilities inside upstream software distributed by RepoExe, please report them to the upstream project as well so a patched version can be packaged.
+
+## Verification & Integrity
+
+- APT metadata suites (`apt-main/`, `apt-gui/`) are signed with the repository PGP key, inlined in `$PREFIX/etc/apt/sources.list.d/repoexe.sources`.
+- Upstream source archives are verified against `sha256` checksums when provided in `recipe.ts`.
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability within the RepoExe packages or build scripts, please do not disclose it publicly until it has been addressed.
+If you discover a security vulnerability within RepoExe packages, build scripts, or CI workflows, please do not disclose it publicly until it has been addressed.
 
-You can report vulnerabilities by:
+Report vulnerabilities via:
 
-1. Opening a **private security advisory** on the GitHub repository.
+1. A **private security advisory** on the [GitHub repository](https://github.com/OrgExe/RepoExe/security/advisories).
 2. Emailing **sjnexecontact@gmail.com** directly.
 
-We will endeavor to respond to your report within 48 hours and work with you to resolve the issue promptly.
+Include a clear description, affected package/file/workflow, reproduction steps, and potential impact. We will endeavor to respond within 48 hours and work with you to resolve the issue promptly.

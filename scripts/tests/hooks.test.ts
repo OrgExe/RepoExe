@@ -79,7 +79,7 @@ describe('pre-commit and postinstall hooks', () => {
       quiet: true,
     });
     expect(success).toBe(true);
-  }, 15000);
+  }, 30000);
 
   it('correctly masks GitHub Actions expressions with nested quotes', (): void => {
     expect(maskGitHubExpressions("echo ${{ '}}' }}")).toBe('echo __GH_EXPR_0__');

@@ -1106,7 +1106,7 @@ export function pruneReleaseTags(): void {
 
   const releasesRes = spawnSync(
     'gh',
-    ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases`],
+    ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases?per_page=100`],
     {
       encoding: 'utf-8',
       maxBuffer: 20 * 1024 * 1024,

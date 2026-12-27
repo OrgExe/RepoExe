@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
@@ -26,54 +26,52 @@
     <div class="terminal-container">
       <header class="term-window hero-window">
         <div class="term-body hero-body">
-          <h1 class="hero-heading">>_ RepoExe</h1>
-          <p class="hero-subtitle">
-            High-performance Debian APT package repository exclusively built for Android Termux.
-          </p>
-          <div class="hero-badges">
-            <span class="term-pill"><span class="pill-dot"></span>APT (.deb)</span>
-            <span class="term-pill">Bionic libc</span>
-            <span class="term-pill">Signed Keyring</span>
-            <span class="term-pill">Zero Root Required</span>
+          <div class="hero-top">
+            <h1 class="hero-heading">>_ RepoExe</h1>
+            <div class="hero-badges">
+              <span class="term-pill"><span class="pill-dot"></span>APT (.deb)</span>
+              <span class="term-pill">Bionic libc</span>
+              <span class="term-pill">Signed</span>
+            </div>
           </div>
+          <p class="hero-subtitle">
+            Debian APT package repository built exclusively for Android Termux. Zero root required.
+          </p>
         </div>
       </header>
 
-      <section class="term-window install-window">
-        <div class="term-titlebar">
-          <div class="term-title">Repository Setup</div>
-          <button id="copyBtn" class="term-btn" title="Copy installation command">
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-            <span id="copyText">Copy</span>
-          </button>
-        </div>
+      <section class="term-window install-window" aria-label="Repository Setup">
         <div class="term-body install-body">
           <div class="code-wrapper">
-            <span class="code-prompt">$</span>
+            <span class="code-prompt" aria-hidden="true">$</span>
             <code id="installCmd">curl -sL https://orgexe.github.io/RepoExe/install | sh</code>
+            <button id="copyBtn" class="term-btn" title="Copy installation command">
+              <svg
+                class="icon"
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span id="copyText">Copy</span>
+            </button>
           </div>
           <div class="install-hint">
-            <span class="hint-bullet">↳</span> Configures
-            <span class="term-hl">repoexe.sources</span> (Deb822) with embedded cryptographic
-            verification.
+            <span class="hint-bullet" aria-hidden="true">↳</span> Configures
+            <span class="term-hl">repoexe.sources</span> (Deb822) with embedded PGP verification.
           </div>
         </div>
       </section>
 
       <main id="mainContainer">
         <div id="catalogView">
-          <section class="search-window">
+          <section class="search-window" aria-label="Search and filter packages">
             <div class="search-bar">
               <div class="search-icon-wrap" aria-hidden="true">
                 <svg
@@ -91,18 +89,69 @@
               <input
                 type="text"
                 id="searchInput"
-                placeholder="Search packages, dependencies, licenses... ('/' to focus)"
+                placeholder="Search packages, tags, deps, licenses... ('/' to focus)"
                 aria-label="Search packages"
                 autocomplete="off"
                 spellcheck="false"
               />
-              <select id="sortSelect" class="sort-select" aria-label="Sort packages">
-                <option value="name">Sort: A–Z</option>
-                <option value="downloads">Sort: Downloads</option>
-              </select>
+              <button
+                type="button"
+                id="searchClear"
+                class="search-clear"
+                title="Clear search (Esc)"
+                aria-label="Clear search"
+                hidden
+              >
+                ×
+              </button>
               <span id="pkgCount" class="pkg-count" aria-live="polite">0 packages</span>
             </div>
-            <div id="filterBar" class="filter-bar"></div>
+
+            <div class="controls-row">
+              <div
+                id="ifaceFilters"
+                class="filter-group"
+                role="group"
+                aria-label="Filter by interface"
+              ></div>
+
+              <div class="controls-right">
+                <select id="archSelect" class="sort-select" aria-label="Filter by architecture">
+                  <option value="all">Arch: All</option>
+                </select>
+                <select id="sectionSelect" class="sort-select" aria-label="Filter by section">
+                  <option value="all">Section: All</option>
+                </select>
+                <select id="sortSelect" class="sort-select" aria-label="Sort packages">
+                  <option value="name">Sort: A–Z</option>
+                  <option value="name-desc">Sort: Z–A</option>
+                  <option value="downloads">Sort: Downloads</option>
+                  <option value="size">Sort: Smallest</option>
+                </select>
+                <button
+                  type="button"
+                  id="tagsToggle"
+                  class="filter-pill tags-toggle"
+                  aria-expanded="false"
+                  aria-controls="tagsDrawer"
+                >
+                  Tags
+                </button>
+                <button
+                  type="button"
+                  id="viewToggle"
+                  class="filter-pill view-toggle"
+                  title="Toggle grid/list view"
+                  aria-label="Switch to list view"
+                  aria-pressed="false"
+                >
+                  List
+                </button>
+              </div>
+            </div>
+
+            <div id="tagsDrawer" class="tags-drawer" hidden></div>
+            <div id="activeFilters" class="active-filters" hidden></div>
           </section>
 
           <section id="packageGrid" class="package-grid">
@@ -111,10 +160,25 @@
               <p>Fetching packages from repository manifest...</p>
             </div>
           </section>
+
+          <div id="loadMoreWrap" class="load-more-wrap" hidden>
+            <button type="button" id="loadMoreBtn" class="term-btn">Show more</button>
+          </div>
         </div>
 
         <div id="detailView" class="detail-window" hidden></div>
       </main>
+
+      <button
+        type="button"
+        id="backToTop"
+        class="back-to-top"
+        title="Back to top"
+        aria-label="Back to top"
+        hidden
+      >
+        ↑
+      </button>
 
       <footer class="term-footer">
         <div class="footer-prompt">

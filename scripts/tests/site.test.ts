@@ -5,13 +5,17 @@ import { join, resolve } from 'node:path';
 
 import {
   buildFallbackAssetUrl,
+  buildFilterHash,
   escapeHtml,
   filterAndSortPackages,
   formatDebianVersion,
+  formatTagLabel,
   formatVersionDisplay,
+  getPackageArches,
   getPackageInterface,
   isSafeHttpUrl,
   type PackageItem,
+  parseFilterHash,
   parsePackageHash,
 } from '../site/app.ts';
 import { buildSiteFrontend } from '../utils/site_builder.ts';
@@ -100,6 +104,147 @@ describe('site frontend helpers', () => {
     expect(filterAndSortPackages(items, { iface: 'cli' }).map((p) => p.name)).toEqual(['zebra']);
     expect(filterAndSortPackages(items, { section: 'x11' }).map((p) => p.name)).toEqual(['alpha']);
     expect(filterAndSortPackages(items, { search: 'fast' }).map((p) => p.name)).toEqual(['zebra']);
+  });
+
+  test('filterAndSortPackages supports tui, arch, tag, name-desc, size, and search ranking', () => {
+    const items: PackageItem[] = [
+      {
+        name: 'my-chess',
+        version: '1.0',
+        description: 'Chess wrapper',
+        arch: 'aarch64',
+        arches: ['aarch64', 'arm'],
+        license: 'MIT',
+        homepage: 'https://example.com',
+        maintainer: '@SjnExe',
+        interface: 'cli',
+        tags: ['game::board:chess'],
+        assets: [
+          {
+            name: 'my-chess_1.0_aarch64.deb',
+            arch: 'aarch64',
+            size: 5000,
+            download_url: 'https://example.com/a.deb',
+          },
+          {
+            name: 'my-chess_1.0_arm.deb',
+            arch: 'arm',
+            size: 4800,
+            download_url: 'https://example.com/a-arm.deb',
+          },
+        ],
+      },
+      {
+        name: 'chess',
+        version: '2.0',
+        description: 'Terminal chess',
+        arch: 'x86_64',
+        arches: ['x86_64'],
+        license: 'GPL-3.0',
+        homepage: 'https://example.com',
+        maintainer: '@SjnExe',
+        interface: 'tui',
+        tags: ['game::board:chess', 'uitoolkit::ncurses'],
+        assets: [
+          {
+            name: 'chess_2.0_x86_64.deb',
+            arch: 'x86_64',
+            size: 1200,
+            download_url: 'https://example.com/b.deb',
+          },
+        ],
+      },
+      {
+        name: 'arch-all-tool',
+        version: '1.0',
+        description: 'Universal script',
+        arch: 'all',
+        arches: ['all'],
+        license: 'MIT',
+        homepage: 'https://example.com',
+        maintainer: '@SjnExe',
+        interface: 'cli',
+        tags: ['uitoolkit::sdl'],
+      },
+    ];
+
+    expect(filterAndSortPackages(items, { iface: 'tui' }).map((p) => p.name)).toEqual(['chess']);
+    expect(filterAndSortPackages(items, { arch: 'arm' }).map((p) => p.name)).toEqual([
+      'arch-all-tool',
+      'my-chess',
+    ]);
+    expect(filterAndSortPackages(items, { tag: 'uitoolkit::ncurses' }).map((p) => p.name)).toEqual([
+      'chess',
+    ]);
+    expect(filterAndSortPackages(items, { sort: 'name-desc' }).map((p) => p.name)).toEqual([
+      'my-chess',
+      'chess',
+      'arch-all-tool',
+    ]);
+    expect(filterAndSortPackages(items, { sort: 'size' }).map((p) => p.name)).toEqual([
+      'chess',
+      'my-chess',
+      'arch-all-tool',
+    ]);
+    // Two unsized packages tie-break alphabetically (not NaN)
+    const unsized: PackageItem[] = [
+      { ...items[2], name: 'z-unsized' },
+      { ...items[2], name: 'a-unsized' },
+    ];
+    expect(filterAndSortPackages(unsized, { sort: 'size' }).map((p) => p.name)).toEqual([
+      'a-unsized',
+      'z-unsized',
+    ]);
+    expect(filterAndSortPackages(items, { search: 'chess' }).map((p) => p.name)).toEqual([
+      'chess',
+      'my-chess',
+    ]);
+  });
+
+  test('formatTagLabel, getPackageArches, parseFilterHash, and buildFilterHash', () => {
+    expect(formatTagLabel('game::board:chess')).toBe('Board: Chess');
+    expect(formatTagLabel('uitoolkit::sdl')).toBe('SDL');
+    expect(formatTagLabel('uitoolkit::ncurses')).toBe('ncurses');
+
+    expect(
+      getPackageArches({
+        arch: 'aarch64, arm',
+        assets: [
+          { name: 'a.deb', arch: 'aarch64', download_url: 'https://example.com/a.deb' },
+          { name: 'b.deb', arch: 'x86_64', download_url: 'https://example.com/b.deb' },
+        ],
+      }),
+    ).toEqual(['aarch64', 'x86_64']);
+
+    const hash = buildFilterHash({
+      search: 'chess',
+      iface: 'tui',
+      arch: 'aarch64',
+      section: 'games',
+      tag: 'game::board:chess',
+      sort: 'downloads',
+      view: 'list',
+    });
+    expect(parseFilterHash(hash)).toEqual({
+      search: 'chess',
+      iface: 'tui',
+      arch: 'aarch64',
+      section: 'games',
+      tag: 'game::board:chess',
+      sort: 'downloads',
+      view: 'list',
+    });
+    expect(
+      buildFilterHash({
+        search: '',
+        iface: 'all',
+        arch: 'all',
+        section: 'all',
+        tag: 'all',
+        sort: 'name',
+        view: 'grid',
+      }),
+    ).toBe('');
   });
 });
 

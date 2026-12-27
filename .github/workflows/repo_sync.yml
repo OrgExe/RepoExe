@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   repo-sync:
-    name: Verify APT Repository Sync
+    name: Repo Sync
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     steps:

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'azahar',
   version: '2127.1.1',
-  revision: 0,
+  revision: 1,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -22,6 +22,8 @@ export default defineRecipe({
   build_deps: [
     'boost',
     'boost-headers',
+    'catch2',
+    'catch2-static',
     'cryptopp',
     'doxygen',
     'extra-cmake-modules',
@@ -94,22 +96,16 @@ export default defineRecipe({
   phases: {
     configure: `set -e
 export SCCACHE_DISABLE=1
-NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-case "\${TARGET_ARCH:-aarch64}" in
-  aarch64|arm64) TRIPLE="aarch64-linux-android24"; CMAKE_PROC="aarch64" ;;
-  x86_64) TRIPLE="x86_64-linux-android24"; CMAKE_PROC="x86_64" ;;
-  *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
-esac
 cmake -B build -G Ninja \\
   -DCMAKE_SYSTEM_NAME=Linux \\
-  -DCMAKE_SYSTEM_PROCESSOR="\${CMAKE_PROC}" \\
-  -DCMAKE_C_COMPILER="\${NDK_BIN}/\${TRIPLE}-clang" \\
-  -DCMAKE_CXX_COMPILER="\${NDK_BIN}/\${TRIPLE}-clang++" \\
-  -DCMAKE_AR="\${NDK_BIN}/llvm-ar" \\
-  -DCMAKE_C_COMPILER_AR="\${NDK_BIN}/llvm-ar" \\
-  -DCMAKE_CXX_COMPILER_AR="\${NDK_BIN}/llvm-ar" \\
-  -DCMAKE_RANLIB="\${NDK_BIN}/llvm-ranlib" \\
-  -DCMAKE_STRIP="\${NDK_BIN}/llvm-strip" \\
+  -DCMAKE_SYSTEM_PROCESSOR="\${CMAKE_PROCESSOR}" \\
+  -DCMAKE_C_COMPILER="\${CC_BIN}" \\
+  -DCMAKE_CXX_COMPILER="\${CXX_BIN}" \\
+  -DCMAKE_AR="\${AR_BIN}" \\
+  -DCMAKE_C_COMPILER_AR="\${AR_BIN}" \\
+  -DCMAKE_CXX_COMPILER_AR="\${AR_BIN}" \\
+  -DCMAKE_RANLIB="\${RANLIB_BIN}" \\
+  -DCMAKE_STRIP="\${STRIP_BIN}" \\
   -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
@@ -118,14 +114,11 @@ cmake -B build -G Ninja \\
   -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \\
   -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
-  -DQT_HOST_PATH="\${PREFIX}/opt/qt6/cross" \\
+  -DQT_HOST_PATH="\${QT_HOST_PATH}" \\
   -DCMAKE_C_FLAGS="\${CFLAGS:-} -I\${PREFIX}/include" \\
   -DCMAKE_CXX_FLAGS="\${CXXFLAGS:-} -I\${PREFIX}/include" \\
   -DCMAKE_EXE_LINKER_FLAGS="-L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib" \\
   -DENABLE_TESTS=OFF \\
-  -DMCL_TESTS=OFF \\
-  -DDYNARMIC_TESTS=OFF \\
-  -DCMAKE_DISABLE_FIND_PACKAGE_Catch2=ON \\
   -DUSE_SYSTEM_XXHASH=ON \\
   -DUSE_SYSTEM_SDL2=ON \\
   -DUSE_SYSTEM_BOOST=ON \\
@@ -149,11 +142,6 @@ cmake -B build -G Ninja \\
 `,
     install: `set -e
 DESTDIR="\${DESTDIR}" ninja -C build install
-if command -v termux-elf-cleaner >/dev/null 2>&1; then
-  for bin in "\${DESTDIR}\${PREFIX}/bin/"*; do
-    [ -f "$bin" ] && termux-elf-cleaner "$bin" 2>/dev/null || true
-  done
-fi
 `,
     test: elfTest('azahar'),
   },

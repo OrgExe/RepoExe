@@ -2894,6 +2894,8 @@ async function main(): Promise<void> {
             mkdirSync(join(prefixDir, 'lib'), { recursive: true });
             writeFileSync(join(prefixDir, 'lib', 'libpthread.so'), 'INPUT(-lc)\n');
             writeFileSync(join(prefixDir, 'lib', 'libpthread.a'), 'INPUT(-lc)\n');
+            writeFileSync(join(prefixDir, 'lib', 'librt.so'), 'INPUT(-lc)\n');
+            writeFileSync(join(prefixDir, 'lib', 'librt.a'), 'INPUT(-lc)\n');
           } catch {}
 
           const repoRoot = resolve('.');

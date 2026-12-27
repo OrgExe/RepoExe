@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: '2048-qt',
   version: '0.1.6',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
@@ -18,7 +18,7 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://github.com/xiaoyong/2048-Qt.git#v{version}',
   build_deps: ['qt5-qtbase', 'qt5-qtbase-cross-tools', 'qt5-qtdeclarative'],
-  deps: ['qt5-qtbase', 'qt5-qtdeclarative'],
+  deps: ['qt5-qtbase', 'qt5-qtdeclarative', 'qt5-qtquickcontrols'],
   resources: {
     zram: 0,
     swap: 0,
@@ -70,11 +70,23 @@ fi
     test: elfTest(
       '2048-qt',
       `if [ -e "\${PREFIX}/lib/libQt5Widgets.so.5" ] || [ -e "\${PREFIX}/lib/libQt5Widgets.so" ]; then
-  timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$BIN_PATH" >/dev/null 2>&1
+  LOG_FILE="$(mktemp)"
+  trap 'rm -f "$LOG_FILE"' EXIT
+  set +e
+  timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$BIN_PATH" >"$LOG_FILE" 2>&1
   rc=$?
+  set -e
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+    cat "$LOG_FILE" >&2
     exit "$rc"
   fi
+  if grep -qE 'QQmlApplicationEngine failed to load|module ".*" is not installed|Could not load the Qt platform plugin|error while loading shared libraries' "$LOG_FILE"; then
+    echo "Error: 2048-qt reported runtime load errors:" >&2
+    cat "$LOG_FILE" >&2
+    exit 1
+  fi
+  rm -f "$LOG_FILE"
+  trap - EXIT
 fi`,
     ),
   },

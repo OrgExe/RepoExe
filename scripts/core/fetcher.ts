@@ -3086,9 +3086,11 @@ export async function fetchSingleDep(
   );
 
   const hasActiveVersionPredicate = allConstraints.some((c) => Boolean(c.operator && c.version));
+  const isTopLevelStatic = pkgName.endsWith('-static') && resolving.size === 0;
   if (
     !isMappedSubpkg &&
     !hasActiveVersionPredicate &&
+    !isTopLevelStatic &&
     (pkgName.endsWith('-static') || pkgName.endsWith('-doc') || pkgName.endsWith('-man'))
   ) {
     fetched.add(pkgName);

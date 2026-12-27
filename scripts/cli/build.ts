@@ -2905,12 +2905,32 @@ async function main(): Promise<void> {
             : `-ffile-prefix-map=${workDir}=. -ffile-prefix-map=${destdir}=. -ffile-prefix-map=${repoRoot}=/repoexe`;
 
           const rustEnv = buildCargoRustflagsEnv(process.env, workDir);
+          const ndkRoot = process.env.NDK || '/opt/android-ndk';
+          const ndkBin = `${ndkRoot}/toolchains/llvm/prebuilt/linux-x86_64/bin`;
+          const archMeta: Record<string, { triple: string; cmakeProc: string }> = {
+            aarch64: { triple: 'aarch64-linux-android24', cmakeProc: 'aarch64' },
+            arm: { triple: 'armv7a-linux-androideabi24', cmakeProc: 'armv7-a' },
+            x86_64: { triple: 'x86_64-linux-android24', cmakeProc: 'x86_64' },
+            i686: { triple: 'i686-linux-android24', cmakeProc: 'i686' },
+          };
+          const targetMeta = archMeta[concreteBuildArch] || archMeta.aarch64;
+          const qtHostPath = join(prefixDir, 'opt', 'qt6', 'cross');
 
           const env: Record<string, string> = {
             ...(process.env as Record<string, string>),
             PATH: `${wrapperDir}:${process.env.PATH || ''}`,
             TMPDIR: process.env.TMPDIR || tmpdir(),
             TARGET_ARCH: concreteBuildArch,
+            NDK: ndkRoot,
+            NDK_BIN: ndkBin,
+            TARGET_TRIPLE: targetMeta.triple,
+            CMAKE_PROCESSOR: targetMeta.cmakeProc,
+            CC_BIN: `${ndkBin}/${targetMeta.triple}-clang`,
+            CXX_BIN: `${ndkBin}/${targetMeta.triple}-clang++`,
+            AR_BIN: `${ndkBin}/llvm-ar`,
+            RANLIB_BIN: `${ndkBin}/llvm-ranlib`,
+            STRIP_BIN: `${ndkBin}/llvm-strip`,
+            ...(existsSync(qtHostPath) ? { QT_HOST_PATH: qtHostPath } : {}),
             DESTDIR: stageDir,
             PREFIX: prefixDir,
             RECIPE_DIR: resolve(pDir),

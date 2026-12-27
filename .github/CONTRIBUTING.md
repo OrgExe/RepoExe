@@ -24,7 +24,7 @@ RepoExe is a modular, high-performance package repository and build orchestratio
 ## Code Owner & PR Governance
 
 - **Repository Owner:** `@SjnExe` oversees the repository and final release approvals.
-- **Merge Governance:** The `Main branch` ruleset enforces a linear commit history (`squash` or `rebase` merges only, no merge commits), passing status checks (`Matrix`, `Lint & Code Quality Audit`, `Bun Unit Test Suite`, `Build Status & Log Aggregator`), and resolution of all review threads.
+- **Merge Governance:** The `Main branch` ruleset enforces a linear commit history (`squash` or `rebase` merges only, no merge commits), passing required status checks (`Matrix`, `Lint`, `Tests`, `Verify`), and resolution of all review threads.
 
 ---
 
@@ -66,7 +66,8 @@ Recipes use `defineRecipe({...})` from `@core/types.ts`:
 | :---------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`, `version`, `epoch`, `revision`                                              | Package identity and Debian version components (`[epoch:]version[-revision]`).                                                                                                                                                |
 | `arch` / `arches`                                                                   | Target architecture(s): `'aarch64'`, `'arm'`, `'x86_64'`, `'i686'`, or `'all'`.                                                                                                                                               |
-| `description`, `license`, `homepage`, `component`                                   | Metadata for APT `control` and registry index (`main` by default).                                                                                                                                                            |
+| `description`, `license`, `homepage`, `component`                                   | Metadata for APT `control` and registry index (`main` by default; `gui` routes to `apt-gui/`).                                                                                                                                |
+| `section`, `priority`, `interface`, `tags`                                          | Debian section/priority (`'optional'` by default), UI category (`'cli'`, `'gui'`, `'tui'`, `'both'`), and registry tags.                                                                                                      |
 | `maintainer`, `uploaders`                                                           | Maintainer handle/email and optional co-uploaders.                                                                                                                                                                            |
 | `build_system`                                                                      | Build backend (`'custom'`, `'cmake'`, `'meson'`, `'autotools'`, `'cargo'`, `'go'`, `'zig'`, etc.).                                                                                                                            |
 | `source` / `sources` / `mirrors` / `sha256`                                         | Upstream tarball/git URL(s), fallback mirrors, and SHA-256 verification.                                                                                                                                                      |
@@ -77,10 +78,11 @@ Recipes use `defineRecipe({...})` from `@core/types.ts`:
 | `subpackages`                                                                       | Split outputs into child `.deb`s (`'auto:dev'`, `'auto:doc'`, `'auto:static'`, or `SubpackageDefinition` objects with `include`/`files`, `arch`, `producer_arch`, `parent_dep`, `deps`, `provides`, `replaces`, `multiarch`). |
 | `maintainer_scripts`                                                                | Inline Debian maintainer scripts (`preinst`, `postinst`, `prerm`, `postrm`, `config`) validated at pack time.                                                                                                                 |
 | `resources`                                                                         | Runner resource hints: `{ zram, swap, free_space, tmpfs }`.                                                                                                                                                                   |
-| `heavy_build`, `cache`                                                              | Isolate long/memory-heavy builds into dedicated CI shards and enable toolchain caching.                                                                                                                                       |
-| `auto_update`, `update_strategy`, `custom_update_cmd`                               | Automated upstream checks (`'github_release'`, `'github_tag'`, `'git_tag'`, `'custom'`).                                                                                                                                      |
+| `heavy_build`, `host_tools`, `cache`                                                | Isolate heavy builds into dedicated CI shards, skip Bionic ELF checks for intentional host tools, and enable toolchain caching.                                                                                               |
+| `auto_update`, `update_strategy`, `update_config`, `version_scheme`                 | Automated upstream checks (`'git_tag'`, `'github_release'`, `'github_tag'`, `'gitlab_release'`, `'gitlab_tag'`, `'npm'`, `'pypi'`, `'crates'`, `'repology'`, `'custom'`), strategy options, and version comparison scheme.    |
+| `custom_update_cmd`                                                                 | Custom shell command used when `update_strategy` is `'custom'`.                                                                                                                                                               |
 | `patches`, `cflags`, `cxxflags`, `ldflags`, `ndk`                                   | Patch list, compiler/linker flags, and NDK version (`'30'`, `'23c'`).                                                                                                                                                         |
-| `phases`, `vars`, `env`, `toolchains`                                               | Shell phases (`prepare`, `configure`, `make`, `install`, `test`) and environment overrides.                                                                                                                                   |
+| `phases`, `vars`, `env`, `toolchains`                                               | Shell phases (`prepare`, `configure`, `make`, `install`, `test`) and environment overrides. Use `elfTest(binary, extraCheck)` from `@core/types.ts` for standard ELF architecture smoke tests.                                |
 
 ---
 
@@ -99,18 +101,20 @@ bun install --frozen-lockfile --silent
 
 ### Build & CLI Commands
 
-| Command                                          | Purpose                                                                           |
-| :----------------------------------------------- | :-------------------------------------------------------------------------------- |
-| `bun run build pkg/<name> --arch <arch>`         | Compile, pack `.deb` (including subpackages), and run smoke tests.                |
-| `bun run build compile pkg/<name> --arch <arch>` | Run source fetch, patches, and `prepare`/`configure`/`make`/`install` phases.     |
-| `bun run build pack pkg/<name> --arch <arch>`    | Sanitize ELFs/shebangs, split subpackages, and emit reproducible `.deb` archives. |
-| `bun run build test pkg/<name> --arch <arch>`    | Run container/local smoke test against staged `.deb` archives.                    |
-| `bun run audit` (`bun run build check`)          | Validate all recipes, DAG, and patch naming conventions.                          |
-| `bun run shards`                                 | Generate dynamic build-time-aware CI matrix shards.                               |
-| `bun run index`                                  | Publish GitHub Releases and generate APT repository + site metadata.              |
-| `bun run prune`                                  | Prune stale release assets and keep APT index consistent.                         |
-| `bun fmt --changed` / `bun check` / `bun lint`   | Format, typecheck, and lint TypeScript code.                                      |
-| `bun test --parallel`                            | Run the Bun unit test suite.                                                      |
+| Command                                          | Purpose                                                                                 |
+| :----------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| `bun run build pkg/<name> --arch <arch>`         | Compile, pack `.deb` (including subpackages), and run smoke tests.                      |
+| `bun run build compile pkg/<name> --arch <arch>` | Run source fetch, patches, and `prepare`/`configure`/`make`/`install` phases.           |
+| `bun run build pack pkg/<name> --arch <arch>`    | Sanitize ELFs/shebangs, split subpackages, and emit reproducible `.deb` archives.       |
+| `bun run build test pkg/<name> --arch <arch>`    | Run container/local smoke test against staged `.deb` archives.                          |
+| `bun run audit` (`bun run build check`)          | Validate all recipes, DAG, and patch naming conventions.                                |
+| `bun run shards`                                 | Generate dynamic build-time-aware CI matrix shards.                                     |
+| `bun run abi-check`                              | Check published package ABI metadata against changed Termux dependencies.               |
+| `bun run index`                                  | Prepare site metadata locally (pass `--publish-apt` to publish APT metadata).           |
+| `bun run prune`                                  | Delete orphaned releases and superseded `.deb` assets (run only after `--publish-apt`). |
+| `bun run build:site` / `bun run serve:site`      | Build or locally serve the static registry site from `scripts/site/`.                   |
+| `bun fmt --check` / `bun check` / `bun lint`     | Check formatting, typecheck, and lint TypeScript code (`bun fmt --staged` to format).   |
+| `bun test --parallel`                            | Run the Bun unit test suite (`bun run test:watch` for watch mode).                      |
 
 See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operational instructions.
 
@@ -129,8 +133,8 @@ See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operation
      - Other changes: `<type>(<scope>): <summary>` (e.g., `fix(builder): <summary>`, `docs(contrib): <summary>`, `refactor(core): <summary>`)
      - Keep commit subjects and PR titles identical and strictly matching the format above.
    - **CI Skip Flags (Commit Description):** External contributors cannot add PR labels on GitHub. Put a flag on its own line in the commit message body (never in the PR title or commit subject):
-     - `%ci:skip-build` — skips package builds and the upload test.
-     - `%ci:skip-upload-test` — skips only the version-bump upload test.
+     - `%ci:skip-build`: skips package builds and the upload test.
+     - `%ci:skip-upload-test`: skips only the version-bump upload test.
      - Maintainers can also apply the `skip-build` / `skip-upload-test` PR labels directly.
 3. **Verify Locally:** Run the automated quality gate before opening a PR:
    ```bash
@@ -186,4 +190,4 @@ Concluding any feature, refactor, or recipe addition requires **2 consecutive ze
 
 ## Code of Conduct
 
-All contributors and community members are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+Be respectful, constructive, and technical in issues, pull requests, and reviews. Harassment, discrimination, spam, and bad-faith behavior are not tolerated.

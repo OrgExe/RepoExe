@@ -1,49 +1,33 @@
 # RepoExe
 
-A high-performance Termux package repository distributing custom tools and standalone packages built with modern continuous integration pipelines.
+A Termux package repository distributing standalone CLI, TUI, and GUI tools as native `.deb` (APT) packages, with compiled packages built against Android NDK r30 in reproducible CI pipelines.
 
-## Quick Install
-
-To install the RepoExe repository on your Termux device, run:
-
-```bash
-curl -sL https://orgexe.github.io/RepoExe/install | sh
-```
-
-This script configures the RepoExe Deb822 repository (`repoexe.sources`) with an inlined PGP signing key.
+- **Package Registry:** [orgexe.github.io/RepoExe](https://orgexe.github.io/RepoExe/)
+- **Supported Architectures:** `aarch64`, `arm`, `x86_64`, `i686`, `all`
+- **APT Suites:** `apt-main/` and `apt-gui/` (flat Deb822 format, hosted via GitHub Releases)
 
 ## Features
 
-- **Native APT Repository:** Distributes `.deb` packages directly compatible with Termux `apt` and `pkg`.
-- **Standalone Build System:** Packages are defined declaratively via TypeScript recipes (`recipe.ts`) using a high-performance Bun orchestrator.
-- **Independent CI/CD Pipelines:** Automated dependency tracking, dynamic CI matrix sharding, and static Pages deployments.
-- **Hermetic Docker Environments:** Reproducible artifact generation through strictly sandboxed Android NDK r30 Docker builder images.
+- **Native APT Repository:** Distributes `.deb` packages compatible with Termux `apt` and `pkg`, configured via `$PREFIX/etc/apt/sources.list.d/repoexe.sources` with an inlined PGP signing key.
+- **Declarative TypeScript Recipes:** Packages are defined in `pkg/<name>/recipe.ts` using `defineRecipe()` and orchestrated with Bun.
+- **Independent CI/CD Pipelines:** Dynamic matrix sharding, DAG dependency resolution, Bionic ELF/shebang sanitization, smoke testing, and automated upstream updates.
+- **Hermetic Docker Environments:** Reproducible cross-compilation with Android NDK r30 builder and Bionic tester images.
 
-## Contributing
+## Installation & Management
 
-Please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details on our code of conduct and the process for submitting pull requests to us.
-
-If you are an AI agent or maintainer looking to modify the build infrastructure, please refer to [AGENTS.md](AGENTS.md) first.
-
-## Security
-
-If you discover a security vulnerability within RepoExe, please refer to our Security Policy in [SECURITY.md](.github/SECURITY.md).
-
-## 🚀 Installation & Management
-
-Install or re-sync the repository integration:
+Install or re-sync the repository configuration on Termux:
 
 ```bash
 curl -sL https://orgexe.github.io/RepoExe/install | sh
 ```
 
-Install the CLI package:
+Install the `repoexe` management CLI:
 
 ```bash
 pkg update && pkg install repoexe
 ```
 
-Use the `repoexe` management CLI:
+Manage the repository integration:
 
 ```bash
 # Check repository status
@@ -60,3 +44,35 @@ repoexe remove          # or: repoexe -r, repoexe --remove
 repoexe --version       # or: repoexe -v
 repoexe --help          # or: repoexe -h
 ```
+
+## Repository Structure
+
+| Path                   | Description                                                        |
+| :--------------------- | :----------------------------------------------------------------- |
+| `pkg/<name>/recipe.ts` | Declarative package recipes and optional `patches/`                |
+| `scripts/cli/`         | Build, audit, sharding, indexing, ABI check, and update CLIs       |
+| `scripts/core/`        | Recipe types, parser, dependency resolver, fetcher, and versioning |
+| `scripts/builders/`    | `.deb` archive builder (`debian.ts`)                               |
+| `scripts/sanitizer/`   | ELF and shebang sanitizers for Android Bionic                      |
+| `scripts/docker/`      | NDK builder and Bionic tester Dockerfiles and NDK patches          |
+| `scripts/site/`        | Frontend registry and `install` script sources                     |
+| `.github/workflows/`   | CI build, Docker, package update, and repo sync workflows          |
+
+## Local Development
+
+RepoExe uses **Bun** exclusively:
+
+```bash
+bun install --frozen-lockfile --silent
+bun check && bun lint && bun fmt --check
+bun test --parallel
+bun run audit
+```
+
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the PR workflow and recipe reference.
+
+## Contributing & Security
+
+- **Contributors:** Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) before opening a pull request.
+- **AI Agents & Maintainers:** Read [AGENTS.md](AGENTS.md) for architectural invariants and CI constraints.
+- **Security Reports:** See [SECURITY.md](.github/SECURITY.md) for private disclosure instructions.

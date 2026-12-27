@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { extractDebArch, formatDebianVersion } from '../builders/debian.ts';
+import { extractDebArch } from '../builders/debian.ts';
 import { getExpectedAssetFilenames } from '../cli/prune.ts';
 import { parseRecipe } from '../core/parser.ts';
+import { formatDebianFilenameVersion } from '../core/version.ts';
 
 export interface ReleaseAssetInfo {
   name: string;
@@ -137,7 +138,7 @@ export function generatePackagesJson(
               recipe.arches && recipe.arches.length > 0
                 ? recipe.arches
                 : [recipe.arch || 'aarch64'];
-            const verStr = formatDebianVersion(recipe);
+            const verStr = formatDebianFilenameVersion(recipe);
             for (const debArch of arches) {
               const defaultName = `${recipe.name}_${verStr}_${debArch}.deb`;
               assetMap.set(defaultName, {
@@ -192,6 +193,6 @@ export function generatePackagesJson(
     }
   }
 
-  writeFileSync(outPath, JSON.stringify(items, null, 2), 'utf-8');
+  writeFileSync(outPath, JSON.stringify(items), 'utf-8');
   console.log(`✓ Generated ${outPath} with ${items.length} package entries.`);
 }

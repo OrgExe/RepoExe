@@ -32,6 +32,8 @@ export default defineRecipe({
   },
   phases: {
     configure: `set -e
+# Termux qt5-qtbase is built without accessibility; drop the qmake guard so modules build.
+sed -i '/requires(contains(QT_CONFIG, accessibility))/d' src/controls/controls.pro src/dialogs/dialogs.pro src/extras/extras.pro src/widgets/widgets.pro
 NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) TRIPLE="aarch64-linux-android24"; BARE_TRIPLE="aarch64-linux-android" ;;

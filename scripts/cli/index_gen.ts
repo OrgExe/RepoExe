@@ -524,7 +524,7 @@ function fetchAllReleasesWithRetry(owner: string, repoName: string): Array<Recor
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const releasesRes = spawnSync(
       'gh',
-      ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases`],
+      ['api', '--paginate', '--slurp', `repos/${owner}/${repoName}/releases?per_page=100`],
       {
         encoding: 'utf-8',
         maxBuffer: 20 * 1024 * 1024,
@@ -534,8 +534,10 @@ function fetchAllReleasesWithRetry(owner: string, repoName: string): Array<Recor
       return parsePaginatedGhJsonArray(releasesRes.stdout);
     }
     lastStderr = releasesRes.stderr || `exit code ${releasesRes.status}`;
+    // Fail fast on exhausted primary hourly quota; retrying only wastes more calls.
+    const isPrimaryRateLimit = /API rate limit exceeded/i.test(lastStderr);
     const isRateLimitOrTransient =
-      /rate limit|secondary rate limit|HTTP 403|HTTP 429|HTTP 5\d\d/i.test(lastStderr);
+      !isPrimaryRateLimit && /secondary rate limit|HTTP 403|HTTP 429|HTTP 5\d\d/i.test(lastStderr);
     if (!isRateLimitOrTransient || attempt === maxAttempts) {
       break;
     }
@@ -1067,6 +1069,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   retainedRemoteDir?: string,
   precomputedEntriesOut?: PrecomputedAptEntry[],
   fileIndexOut?: DebFileIndex,
+  prefetchedReleases?: Array<Record<string, any>>,
 ): Promise<Map<string, ReleaseAssetInfo[]>> {
   const assetMap = new Map<string, ReleaseAssetInfo[]>();
   if (process.env.REPOEXE_SKIP_REMOTE === '1') {
@@ -1119,15 +1122,19 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   }
 
   let releases: Array<Record<string, any>>;
-  try {
-    releases = fetchAllReleasesWithRetry(owner, repoName);
-  } catch (err) {
-    throw new Error(
-      err instanceof Error
-        ? err.message
-        : `Failed to parse paginated GitHub release inventory: ${String(err)}`,
-      { cause: err },
-    );
+  if (prefetchedReleases) {
+    releases = prefetchedReleases;
+  } else {
+    try {
+      releases = fetchAllReleasesWithRetry(owner, repoName);
+    } catch (err) {
+      throw new Error(
+        err instanceof Error
+          ? err.message
+          : `Failed to parse paginated GitHub release inventory: ${String(err)}`,
+        { cause: err },
+      );
+    }
   }
 
   let allRecipes: Record<string, PackageRecipe> | undefined;
@@ -1544,6 +1551,8 @@ export async function prepareSite(
     const globalEligibleArtifacts = new Set<string>();
     const allStagedDebs: string[] = [];
     let ranEligibilityScan = false;
+    let prewarmedReleases: Array<Record<string, any>> | undefined;
+    let releasesMutated = false;
     if (!shouldSkipRemote && existsSync(artPath) && ghCheck.status === 0) {
       ranEligibilityScan = true;
       console.log('[index] Publishing release artifacts to GitHub Releases...');
@@ -1751,6 +1760,7 @@ export async function prepareSite(
         }
         if (owner && repoName) {
           const allReleases = fetchAllReleasesWithRetry(owner, repoName);
+          prewarmedReleases = allReleases;
           for (const rel of allReleases) {
             const tag = String(rel.tag_name || '');
             if (!tag) {
@@ -3174,6 +3184,7 @@ export async function prepareSite(
           }
           break;
         }
+        releasesMutated = true;
         remainingGroups = nextRemainingGroups;
       }
     }
@@ -3191,6 +3202,7 @@ export async function prepareSite(
           runRetainedDir,
           precomputedEntries,
           cachedFileIndex,
+          releasesMutated ? undefined : prewarmedReleases,
         );
       } catch (err: unknown) {
         throw new Error(

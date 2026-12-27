@@ -128,7 +128,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   lint-audit:
-    name: Lint & Code Quality Audit
+    name: Lint
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
@@ -150,7 +150,7 @@ jobs:
         run: bun lint
 
   check:
-    name: Type Check
+    name: Types
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
@@ -172,7 +172,7 @@ jobs:
         run: bun check
 
   format:
-    name: Format Check
+    name: Format
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
@@ -194,7 +194,7 @@ jobs:
         run: bun fmt --check
 
   audit:
-    name: Recipe Audit & Actionlint
+    name: Audit
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
@@ -231,7 +231,7 @@ jobs:
           ~/.local/bin/actionlint
 
   test-suite:
-    name: Bun Unit Test Suite
+    name: Tests
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
@@ -253,7 +253,7 @@ jobs:
         run: bun test --parallel
 
   upload-test:
-    name: Upload Test (Version Bump Check)
+    name: Upload Preflight
     needs: [generate-matrix]
     if: >-
       ${{ github.event_name == 'pull_request'
@@ -261,81 +261,29 @@ jobs:
       && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test')
       && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Check modified recipes for existing release assets
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          token: ${{ github.token }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --silent
+
+      - name: Preflight check modified recipes and subpackages
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'pkg/' | cut -d/ -f1-2 | sort -u | awk '{print $0 "/recipe.ts"}' || true)
-          if [ -z "$CHANGED_RECIPES" ]; then
-            echo "No packages modified."
-            exit 0
-          fi
-          FAILED=0
-          for recipe in $CHANGED_RECIPES; do
-            [ -f "$recipe" ] || continue
-            PKG=$(basename "$(dirname "$recipe")")
-            META=$(python3 -c '
-          import re, sys
-          text = open(sys.argv[1], encoding="utf-8").read()
-          consts = dict(re.findall(r"(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[\x27\"]([^\x27\"]+)[\x27\"]", text))
-          m_ver = re.search(r"\bversion:\s*(?:[\x27\"]([^\x27\"]+)[\x27\"]|([A-Za-z_][A-Za-z0-9_]*))", text)
-          ver = (m_ver.group(1) or consts.get(m_ver.group(2), "")) if m_ver else ""
-          m_rev = re.search(r"\brevision:\s*(\d+)", text)
-          rev = int(m_rev.group(1)) if m_rev else 0
-          m_epoch = re.search(r"\bepoch:\s*(\d+)", text)
-          epoch = int(m_epoch.group(1)) if m_epoch else 0
-          if ver:
-              ver_body = f"{ver}-{rev}" if (rev > 0 or "-" in ver) else ver
-              deb_ver = f"{epoch}_{ver_body}" if epoch > 0 else ver_body
-              print(f"{ver}\t{rev}\t{deb_ver}")
-          ' "$recipe")
-            [ -z "$META" ] && continue
-            IFS=$'\t' read -r VER REV DEB_VER <<< "$META"
-
-            ASSETS=""
-            LOOKUP_OK=0
-            ERR_MSG=""
-            ERR_FILE=$(mktemp)
-            for attempt in 1 2; do
-              if ASSETS=$(gh release view "$PKG" --json assets --jq '.assets[].name' 2>"$ERR_FILE"); then
-                LOOKUP_OK=1
-                break
-              fi
-              ERR_MSG=$(cat "$ERR_FILE")
-              if echo "$ERR_MSG" | grep -qiE "release not found|not found"; then
-                LOOKUP_OK=2
-                break
-              fi
-              [ "$attempt" -lt 2 ] && sleep 2
-            done
-            rm -f "$ERR_FILE"
-
-            if [ "$LOOKUP_OK" = "0" ]; then
-              echo "::error::Failed to query release '$PKG': $ERR_MSG"
-              FAILED=1
-              continue
-            fi
-            if [ "$LOOKUP_OK" = "2" ] || [ -z "$ASSETS" ]; then
-              echo "✓ Release '$PKG' has no existing assets."
-              continue
-            fi
-
-            if echo "$ASSETS" | awk -v pfx="${PKG}_${DEB_VER}_" 'index($0, pfx) == 1 { found=1; exit } END { exit !found }'; then
-              echo "::error::Package '$PKG' version '$DEB_VER' (version $VER, revision $REV) already exists in release '$PKG'. Bump version or revision, or add %ci:skip-upload-test on its own line in the commit description."
-              FAILED=1
-            else
-              echo "✓ $PKG $DEB_VER is not yet published."
-            fi
-          done
-          exit $FAILED
+        run: bun scripts/cli/verify_upload.ts preflight --base "$BASE_SHA" --head "$HEAD_SHA"
 
   build-prereqs:
     name: '${{ matrix.name }} (prereq)'
@@ -821,8 +769,47 @@ jobs:
           path: build_logs/
           retention-days: 1
 
+  upload-test-artifacts:
+    name: Upload Check
+    needs: [generate-matrix, build-prereqs, build]
+    if: >-
+      ${{ github.event_name == 'pull_request'
+      && !cancelled()
+      && needs.generate-matrix.outputs.skip_upload_test != 'true'
+      && needs.generate-matrix.outputs.skip_build != 'true'
+      && (needs.build.result == 'success' || needs.build-prereqs.result == 'success')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download built package artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-artifact-*
+          path: artifacts
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          token: ${{ github.token }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --silent
+
+      - name: Verify built .deb artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/cli/verify_upload.ts artifacts --dir artifacts
+
   publish-site:
-    name: Index & Release Publish
+    name: Publish
     needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build-prereqs, build]
     if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
@@ -947,8 +934,19 @@ jobs:
         uses: actions/deploy-pages@v5
 
   build-gate:
-    name: Build Verification
-    needs: [generate-matrix, lint-audit, check, format, audit, test-suite, upload-test, build]
+    name: Verify
+    needs:
+      [
+        generate-matrix,
+        lint-audit,
+        check,
+        format,
+        audit,
+        test-suite,
+        upload-test,
+        build,
+        upload-test-artifacts,
+      ]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
@@ -968,15 +966,17 @@ jobs:
           RES_TEST: ${{ needs.test-suite.result }}
           RES_UPLOAD: ${{ needs.upload-test.result }}
           RES_BUILD: ${{ needs.build.result }}
+          RES_UPLOAD_ARTIFACTS: ${{ needs.upload-test-artifacts.result }}
         run: |
-          echo "Matrix:      ${RES_MATRIX}"
-          echo "Lint Audit:  ${RES_LINT}"
-          echo "Type Check:  ${RES_CHECK}"
-          echo "Format:      ${RES_FORMAT}"
-          echo "Audit:       ${RES_AUDIT}"
-          echo "Test Suite:  ${RES_TEST}"
-          echo "Upload Test: ${RES_UPLOAD}"
-          echo "Build:       ${RES_BUILD}"
+          echo "Matrix:                ${RES_MATRIX}"
+          echo "Lint Audit:            ${RES_LINT}"
+          echo "Type Check:            ${RES_CHECK}"
+          echo "Format:                ${RES_FORMAT}"
+          echo "Audit:                 ${RES_AUDIT}"
+          echo "Test Suite:            ${RES_TEST}"
+          echo "Upload Test:           ${RES_UPLOAD}"
+          echo "Build:                 ${RES_BUILD}"
+          echo "Upload Test Artifacts: ${RES_UPLOAD_ARTIFACTS}"
 
           FAILED=0
           FAILED_JOBS=""
@@ -988,7 +988,8 @@ jobs:
             "audit:${RES_AUDIT}" \
             "test-suite:${RES_TEST}" \
             "upload-test:${RES_UPLOAD}" \
-            "build:${RES_BUILD}"; do
+            "build:${RES_BUILD}" \
+            "upload-test-artifacts:${RES_UPLOAD_ARTIFACTS}"; do
             JOB_NAME="${name_res%%:*}"
             JOB_RES="${name_res#*:}"
             if [ "${JOB_RES}" = "failure" ] || [ "${JOB_RES}" = "cancelled" ]; then
@@ -1050,7 +1051,7 @@ jobs:
           exit 1
 
   notify-main-failure:
-    name: Main Pipeline Alert
+    name: Alert
     needs: [build-gate, publish-site, deploy-pages]
     if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest

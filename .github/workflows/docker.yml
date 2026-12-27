@@ -17,7 +17,7 @@ on:
 
 jobs:
   build-docker:
-    name: Build & Push Docker Images
+    name: Docker
     runs-on: ubuntu-latest
     permissions:
       contents: read

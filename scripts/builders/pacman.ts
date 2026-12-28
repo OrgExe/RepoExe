@@ -689,6 +689,45 @@ export function signFileDetached(filePath: string, fingerprint?: string): string
   return sigPath;
 }
 
+export function parseAlpmDescField(descContent: string, field: string): string | undefined {
+  const marker = `%${field}%`;
+  const lines = descContent.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() === marker && i + 1 < lines.length) {
+      const value = lines[i + 1].trim();
+      return value || undefined;
+    }
+  }
+  return undefined;
+}
+
+function readAlpmDbFilenames(dbPath: string): Set<string> {
+  const filenames = new Set<string>();
+  if (!existsSync(dbPath)) {
+    return filenames;
+  }
+  const stage = mkdtempSync(join(tmpdir(), 'repoexe-pacman-read-db-'));
+  try {
+    execFileSync('bsdtar', ['-xf', dbPath, '-C', stage]);
+    for (const entry of readdirSync(stage, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      const descPath = join(stage, entry.name, 'desc');
+      if (!existsSync(descPath)) {
+        continue;
+      }
+      const filename = parseAlpmDescField(readFileSync(descPath, 'utf-8'), 'FILENAME');
+      if (filename) {
+        filenames.add(filename);
+      }
+    }
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+  return filenames;
+}
+
 /**
  * Generates a Pacman repository directory (`pacman-<component>`) containing:
  *
@@ -705,6 +744,9 @@ export function generatePacmanRepo(
     requireSigned?: boolean;
     signingFingerprint?: string;
     emitTarGzAliases?: boolean;
+    existingDbPath?: string;
+    existingFilesPath?: string;
+    allowedFilenames?: Set<string>;
   },
 ): string {
   const repoName = `pacman-${component}`;
@@ -726,7 +768,43 @@ export function generatePacmanRepo(
   const filesStage = mkdtempSync(join(tmpdir(), 'repoexe-pacman-files-'));
 
   try {
+    const newPkgNames = new Set(entries.map((e) => e.info.pkgname));
+    const newFilenames = new Set(entries.map((e) => e.filename));
     const dbEntryDirs: string[] = [];
+
+    if (options?.existingDbPath && existsSync(options.existingDbPath)) {
+      execFileSync('bsdtar', ['-xf', options.existingDbPath, '-C', dbStage]);
+      if (options.existingFilesPath && existsSync(options.existingFilesPath)) {
+        execFileSync('bsdtar', ['-xf', options.existingFilesPath, '-C', filesStage]);
+      }
+
+      for (const dirent of readdirSync(dbStage, { withFileTypes: true })) {
+        if (!dirent.isDirectory()) {
+          continue;
+        }
+        const descPath = join(dbStage, dirent.name, 'desc');
+        if (!existsSync(descPath)) {
+          continue;
+        }
+        const descContent = readFileSync(descPath, 'utf-8');
+        const existingName = parseAlpmDescField(descContent, 'NAME');
+        const existingFile = parseAlpmDescField(descContent, 'FILENAME');
+        const replaced = Boolean(existingName && newPkgNames.has(existingName));
+        const disallowed = Boolean(
+          options.allowedFilenames &&
+          existingFile &&
+          !options.allowedFilenames.has(existingFile) &&
+          !newFilenames.has(existingFile),
+        );
+        if (replaced || disallowed) {
+          rmSync(join(dbStage, dirent.name), { recursive: true, force: true });
+          rmSync(join(filesStage, dirent.name), { recursive: true, force: true });
+        } else {
+          dbEntryDirs.push(dirent.name);
+        }
+      }
+    }
+
     for (const entry of entries) {
       const dirName = `${entry.info.pkgname}-${entry.info.pkgver}`;
       const dbEntryDir = join(dbStage, dirName);
@@ -950,25 +1028,113 @@ function collectPkgTarZst(dir: string, out: string[]): void {
   }
 }
 
+const PACMAN_RELEASE_TAG_RE = /^pacman-([a-z0-9-]+)-(aarch64|armv7h|x86_64|i686)$/;
+
+function loadRemotePacmanReleaseAssets(): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  const snapshotPath = (process.env.RELEASES_SNAPSHOT_PATH || '').trim();
+  if (snapshotPath && existsSync(snapshotPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(snapshotPath, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        for (const rel of parsed as Array<{
+          tag_name?: string;
+          draft?: boolean;
+          assets?: Array<{ name?: string; state?: string }>;
+        }>) {
+          if (rel.draft || !rel.tag_name || !PACMAN_RELEASE_TAG_RE.test(rel.tag_name)) {
+            continue;
+          }
+          const names = new Set<string>();
+          for (const a of rel.assets || []) {
+            if (a.name && (!a.state || a.state === 'uploaded')) {
+              names.add(a.name);
+            }
+          }
+          result.set(rel.tag_name, names);
+        }
+        return result;
+      }
+    } catch {}
+  }
+
+  const repo = (process.env.GITHUB_REPOSITORY || '').trim();
+  if (!repo) {
+    return result;
+  }
+  const res = spawnSync(
+    'gh',
+    ['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`],
+    { encoding: 'utf-8', maxBuffer: 20 * 1024 * 1024 },
+  );
+  if (res.status !== 0 || !res.stdout) {
+    return result;
+  }
+  try {
+    const pages = JSON.parse(res.stdout) as Array<
+      Array<{
+        tag_name?: string;
+        draft?: boolean;
+        assets?: Array<{ name?: string; state?: string }>;
+      }>
+    >;
+    for (const page of pages) {
+      for (const rel of page) {
+        if (rel.draft || !rel.tag_name || !PACMAN_RELEASE_TAG_RE.test(rel.tag_name)) {
+          continue;
+        }
+        const names = new Set<string>();
+        for (const a of rel.assets || []) {
+          if (a.name && (!a.state || a.state === 'uploaded')) {
+            names.add(a.name);
+          }
+        }
+        result.set(rel.tag_name, names);
+      }
+    }
+  } catch {}
+  return result;
+}
+
+function downloadReleaseAssets(tag: string, patterns: string[], destDir: string): boolean {
+  if (patterns.length === 0) {
+    return true;
+  }
+  mkdirSync(destDir, { recursive: true });
+  const args = ['release', 'download', tag, '--dir', destDir, '--clobber'];
+  for (const pattern of patterns) {
+    args.push('--pattern', pattern);
+  }
+  const res = spawnSync('gh', args, { encoding: 'utf-8' });
+  return res.status === 0;
+}
+
 /**
- * Scans `artifactsDir` for `.pkg.tar.zst` archives, groups them by `(component, arch)`
+ * Scans `artifactsDir` for `.pkg.tar.zst` archives, groups them by repository component and arch
  * (`pacman-<component>-<arch>`), embeds GPG signatures via `%PGPSIG%` inside the `.db` (without
  * uploading standalone `.pkg.tar.zst.sig` or duplicate `.tar.gz` assets), and generates ALPM DBs.
+ *
+ * When `options.syncRemote` is true, existing `pacman-<component>.{db,files}` archives are fetched
+ * and merged so incremental builds preserve all previously published packages, and any remote
+ * `.pkg.tar.zst` assets missing from an existing DB are downloaded and re-indexed automatically.
  */
 export function buildPacmanReposFromDir(
   artifactsDir: string,
   outDir: string,
   pkgsDir: string = join(process.cwd(), 'pkg'),
+  options?: { syncRemote?: boolean },
 ): string[] {
   const pkgFiles: string[] = [];
   collectPkgTarZst(artifactsDir, pkgFiles);
-  if (pkgFiles.length === 0) {
+  const syncRemote = Boolean(options?.syncRemote);
+  if (pkgFiles.length === 0 && !syncRemote) {
     return [];
   }
 
   const byRepoArch = new Map<string, { component: string; arch: string; paths: string[] }>();
   const fingerprint = process.env.GPG_PRIVATE_KEY ? resolveGpgSigningFingerprint() : undefined;
   const tempSigs: string[] = [];
+  const tempDirs: string[] = [];
 
   try {
     for (const pkgPath of pkgFiles) {
@@ -1005,17 +1171,113 @@ export function buildPacmanReposFromDir(
       }
     }
 
+    const remoteAssetsByTag = syncRemote
+      ? loadRemotePacmanReleaseAssets()
+      : new Map<string, Set<string>>();
+
+    for (const tag of remoteAssetsByTag.keys()) {
+      if (byRepoArch.has(tag)) {
+        continue;
+      }
+      const match = tag.match(PACMAN_RELEASE_TAG_RE);
+      if (match) {
+        byRepoArch.set(tag, { component: match[1], arch: match[2], paths: [] });
+      }
+    }
+
     const generatedDirs: string[] = [];
-    for (const [, bucket] of Array.from(byRepoArch.entries()).sort(([a], [b]) =>
+    for (const [key, bucket] of Array.from(byRepoArch.entries()).sort(([a], [b]) =>
       a.localeCompare(b),
     )) {
-      const repoDir = generatePacmanRepo(outDir, bucket.component, bucket.paths, {
+      let existingDbPath: string | undefined;
+      let existingFilesPath: string | undefined;
+      let allowedFilenames: Set<string> | undefined;
+      const mergedPaths = [...bucket.paths];
+
+      if (syncRemote) {
+        const remoteAssets = remoteAssetsByTag.get(key);
+        if (remoteAssets) {
+          const dbName = `pacman-${bucket.component}.db`;
+          const filesName = `pacman-${bucket.component}.files`;
+          const remotePkgNames = Array.from(remoteAssets).filter((n) => n.endsWith('.pkg.tar.zst'));
+          const newBasenames = new Set(bucket.paths.map((p) => basename(p)));
+          const syncTmp = mkdtempSync(join(tmpdir(), 'repoexe-pacman-sync-'));
+          tempDirs.push(syncTmp);
+
+          const metaPatterns: string[] = [];
+          if (remoteAssets.has(dbName)) {
+            metaPatterns.push(dbName);
+          }
+          if (remoteAssets.has(filesName)) {
+            metaPatterns.push(filesName);
+          }
+          if (metaPatterns.length > 0 && downloadReleaseAssets(key, metaPatterns, syncTmp)) {
+            const candidateDb = join(syncTmp, dbName);
+            const candidateFiles = join(syncTmp, filesName);
+            if (existsSync(candidateDb)) {
+              existingDbPath = candidateDb;
+            }
+            if (existsSync(candidateFiles)) {
+              existingFilesPath = candidateFiles;
+            }
+          }
+
+          const existingDbFiles = existingDbPath
+            ? readAlpmDbFilenames(existingDbPath)
+            : new Set<string>();
+          const missingRemotePkgs = remotePkgNames.filter(
+            (n) => !existingDbFiles.has(n) && !newBasenames.has(n),
+          );
+
+          if (bucket.paths.length === 0 && missingRemotePkgs.length === 0) {
+            continue;
+          }
+
+          if (missingRemotePkgs.length > 0) {
+            console.log(
+              `[pacman] Syncing ${missingRemotePkgs.length} missing package(s) into '${key}' DB...`,
+            );
+            const missingDir = join(syncTmp, 'missing');
+            if (downloadReleaseAssets(key, missingRemotePkgs, missingDir)) {
+              for (const name of missingRemotePkgs) {
+                const fullPath = join(missingDir, name);
+                if (!existsSync(fullPath)) {
+                  continue;
+                }
+                if (fingerprint) {
+                  tempSigs.push(signFileDetached(fullPath, fingerprint));
+                }
+                mergedPaths.push(fullPath);
+              }
+            } else {
+              console.warn(
+                `::warning:: Failed to download some missing Pacman archives for '${key}'.`,
+              );
+            }
+          }
+
+          allowedFilenames = new Set([...remotePkgNames, ...newBasenames]);
+        } else if (bucket.paths.length === 0) {
+          continue;
+        }
+      }
+
+      if (mergedPaths.length === 0 && !existingDbPath) {
+        continue;
+      }
+
+      const repoDir = generatePacmanRepo(outDir, bucket.component, mergedPaths, {
         arch: bucket.arch,
         signingFingerprint: fingerprint,
         emitTarGzAliases: false,
+        existingDbPath,
+        existingFilesPath,
+        allowedFilenames,
       });
       generatedDirs.push(repoDir);
-      console.log(`✓ Generated Pacman repo '${repoDir}' (${bucket.paths.length} package(s)).`);
+      console.log(
+        `✓ Generated Pacman repo '${repoDir}' (${mergedPaths.length} staged, ${existingDbPath ? 'merged with existing DB' : 'fresh DB'}).`,
+      );
     }
     return generatedDirs;
   } finally {
@@ -1023,6 +1285,11 @@ export function buildPacmanReposFromDir(
     for (const sigPath of tempSigs) {
       if (existsSync(sigPath)) {
         rmSync(sigPath, { force: true });
+      }
+    }
+    for (const dir of tempDirs) {
+      if (existsSync(dir)) {
+        rmSync(dir, { recursive: true, force: true });
       }
     }
   }
@@ -1035,8 +1302,10 @@ if (import.meta.main && process.argv.includes('--build')) {
     dirIdx !== -1 && process.argv[dirIdx + 1] ? process.argv[dirIdx + 1] : 'artifacts';
   const outDir =
     outIdx !== -1 && process.argv[outIdx + 1] ? process.argv[outIdx + 1] : 'pacman-releases';
-  const repos = buildPacmanReposFromDir(artifactsDir, outDir);
+  const repos = buildPacmanReposFromDir(artifactsDir, outDir, join(process.cwd(), 'pkg'), {
+    syncRemote: true,
+  });
   if (repos.length === 0) {
-    console.log('[pacman] No .pkg.tar.zst artifacts found; skipping Pacman DB generation.');
+    console.log('[pacman] All Pacman DBs up to date; skipping Pacman DB generation.');
   }
 }

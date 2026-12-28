@@ -2,6 +2,9 @@
 FROM ubuntu:26.04
 
 ARG TERMUX_NDK_VERSION=30
+ARG TERMUX_API_LEVEL=24
+ARG CROSSENV_VERSION=1.6.1
+ARG CROSSENV_SHA256=f85bfbfbfea3567427daa56693c28c75e69fb6ae78c508565f7ae54a26fe407d
 ARG SCCACHE_VERSION=v0.17.0
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -25,6 +28,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     unzip patch xvfb xauth libgtk-3-dev libcairo2-dev libx11-dev libxext-dev libxrender-dev build-essential cmake ninja-build meson pkg-config gettext intltool itstool shellcheck \
     proot dpkg-dev gcc g++ clang lld llvm clang-21 lld-21 llvm-21 nasm ruby ruby-dev bison flex gperf guile-3.0 guile-3.0-dev libicu-dev \
     librsvg2-dev libxml2-dev libxml2-utils desktop-file-utils shared-mime-info appstream-util yelp-tools libssl-dev patchelf \
+    python3 python3-dev python3-pip python3-venv \
  && locale-gen en_US.UTF-8 \
  && update-locale LANG=en_US.UTF-8
 
@@ -85,6 +89,24 @@ RUN curl -L -sS "https://github.com/cargo-bins/cargo-binstall/releases/latest/do
  && chmod +x /home/builder/.cargo/bin/cargo-binstall \
  && /home/builder/.cargo/bin/cargo-binstall -y cargo-audit \
  && rm -f /home/builder/.cargo/bin/cargo-binstall
+
+USER root
+COPY scripts/docker/crossenv-patches /tmp/crossenv-patches
+COPY scripts/docker/setup-python-crossenv.sh /usr/local/bin/repoexe-setup-python-crossenv
+RUN chmod 0755 /usr/local/bin/repoexe-setup-python-crossenv \
+ && curl -fsSL -o /tmp/crossenv.tar.gz "https://github.com/benfogle/crossenv/archive/refs/tags/v${CROSSENV_VERSION}.tar.gz" \
+ && echo "${CROSSENV_SHA256}  /tmp/crossenv.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/crossenv \
+ && tar -xzf /tmp/crossenv.tar.gz -C /opt/crossenv --strip-components=1 \
+ && for patch in /tmp/crossenv-patches/*.patch; do \
+      [ -f "$patch" ] || continue; \
+      sed -i "s|@@TERMUX_PKG_API_LEVEL@@|${TERMUX_API_LEVEL}|g" "$patch"; \
+      patch --no-backup-if-mismatch -p1 -d /opt/crossenv < "$patch"; \
+    done \
+ && mkdir -p /opt/python-wheels \
+ && python3 -m pip download --no-deps --only-binary=:all: \
+      -d /opt/python-wheels 'setuptools>=70' 'wheel>=0.46' \
+ && rm -rf /tmp/crossenv.tar.gz /tmp/crossenv-patches
 
 USER root
 COPY scripts/docker/ndk-patches /tmp/ndk-patches

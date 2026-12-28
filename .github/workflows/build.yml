@@ -43,6 +43,8 @@ jobs:
     name: Matrix
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      APP_KEY_AVAILABLE: ${{ secrets.REPOEXE_APP_PRIVATE_KEY != '' }}
     permissions:
       contents: read
       actions: write
@@ -103,6 +105,14 @@ jobs:
             echo "docker_changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Generate GitHub App Token
+        id: app_token
+        if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.REPOEXE_APP_ID }}
+          private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
+
       - name: Generate Matrix Shards
         id: matrix
         env:
@@ -110,7 +120,7 @@ jobs:
           FORCE_REBUILD: ${{ inputs.force }}
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
         run: |
           JSON_OUT="$(bun run shards)"
           REUSED_COUNT=0
@@ -844,6 +854,8 @@ jobs:
       group: release-inventory-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    env:
+      APP_KEY_AVAILABLE: ${{ secrets.REPOEXE_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -876,9 +888,17 @@ jobs:
           sudo apt-get install -y dpkg-dev libarchive-tools zip unzip jq gh gpg
           bun install --frozen-lockfile --silent
 
+      - name: Generate GitHub App Token
+        id: app_token
+        if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.REPOEXE_APP_ID }}
+          private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
+
       - name: Build Full Site & Repository Indexes
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           REQUIRE_APT_SIGNING: 'true'
         run: |
@@ -935,13 +955,13 @@ jobs:
 
       - name: Publish Flat APT Metadata to GitHub Releases
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
         run: |
           bun scripts/cli/index_gen.ts --publish-apt
 
       - name: Prune Outdated Release Assets & Tags
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
         run: |
           bun run prune
 

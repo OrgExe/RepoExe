@@ -32,8 +32,9 @@ EOF
     install: `set -e
 CROSSENV_DIR="\${TMPDIR:-/tmp}/duplicity-crossenv-\${TARGET_ARCH}"
 rm -rf "\${CROSSENV_DIR}"
+set -- "\${CROSSENV_DIR}"
 # shellcheck disable=SC1091
-. repoexe-setup-python-crossenv "\${CROSSENV_DIR}"
+. repoexe-setup-python-crossenv
 
 build-pip install --no-input setuptools-gettext
 

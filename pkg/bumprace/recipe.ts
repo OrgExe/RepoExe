@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'bumprace',
   version: '1.5.8',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -46,6 +46,7 @@ install -d "\${DESTDIR}\${PREFIX}/share/bumprace"
 cp -R data/* "\${DESTDIR}\${PREFIX}/share/bumprace/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/bumprace"
 install -Dm644 bumprace.6 "\${DESTDIR}\${PREFIX}/share/man/man6/bumprace.6"
+install -Dm644 macosx/icon.png "\${DESTDIR}\${PREFIX}/share/pixmaps/bumprace.png"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/bumprace" 2>/dev/null || true
 fi

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'vectoroids',
   version: '1.1.2',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -45,6 +45,7 @@ install -d "\${DESTDIR}\${PREFIX}/share/vectoroids"
 cp -R data/* "\${DESTDIR}\${PREFIX}/share/vectoroids/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/vectoroids"
 install -Dm644 vectoroids.6 "\${DESTDIR}\${PREFIX}/share/man/man6/vectoroids.6"
+install -Dm644 data/images/icon.png "\${DESTDIR}\${PREFIX}/share/pixmaps/vectoroids.png"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/vectoroids" 2>/dev/null || true
 fi

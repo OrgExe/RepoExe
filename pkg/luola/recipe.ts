@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'luola',
   version: '1.3.2',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -81,6 +81,7 @@ install -m644 data/gfx.ldat data/sfx.ldat "\${DESTDIR}\${PREFIX}/share/luola/"
 install -m644 data/font/font1.png data/font/font2.png data/font/fonts.cfg data/font/freesans.ttf "\${DESTDIR}\${PREFIX}/share/luola/font/"
 install -m644 data/levels/LEVELS "\${DESTDIR}\${PREFIX}/share/luola/levels/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/luola"
+install -Dm644 luola.desktop "\${DESTDIR}\${PREFIX}/share/applications/luola.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/luola" 2>/dev/null || true
 fi

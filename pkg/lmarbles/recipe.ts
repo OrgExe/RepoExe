@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'lmarbles',
   version: '1.1.2',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -76,6 +76,7 @@ done
 find "\${DESTDIR}\${PREFIX}/share/lmarbles" -name 'Makefile*' -delete
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/lmarbles"
 install -Dm644 lmarbles.6 "\${DESTDIR}\${PREFIX}/share/man/man6/lmarbles.6"
+install -Dm644 lmarbles.desktop "\${DESTDIR}\${PREFIX}/share/applications/lmarbles.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/lmarbles" 2>/dev/null || true
 fi

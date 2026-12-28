@@ -3367,6 +3367,8 @@ export async function fetchSingleDep(
         name: string;
         url: string;
         browser_download_url: string;
+        size?: number;
+        digest?: string | null;
       }
       const relData = (await resp.json()) as { draft?: boolean; assets?: ReleaseAsset[] };
       // Draft releases contribute no assets; keep the upstream fallback reachable.
@@ -3396,12 +3398,55 @@ export async function fetchSingleDep(
         }
         const extraHeaders =
           downloadUrl === debAsset.url ? { Accept: 'application/octet-stream' } : undefined;
-        try {
-          await downloadFile(downloadUrl, debPath, hasAuth, extraHeaders);
-        } catch {
-          rmSync(debPath, { force: true });
-          rollbackCandidate();
-          continue;
+        const rawDigest = typeof debAsset.digest === 'string' ? debAsset.digest.trim() : '';
+        const expectedSha = rawDigest.toLowerCase().startsWith('sha256:')
+          ? rawDigest.slice('sha256:'.length).trim()
+          : '';
+        const expectedSize =
+          typeof debAsset.size === 'number' && Number.isFinite(debAsset.size) && debAsset.size > 0
+            ? debAsset.size
+            : null;
+        const sharedCacheDir = expectedSha ? getSharedTermuxDebCacheDir() : null;
+        const cachedDebPath =
+          sharedCacheDir && expectedSha
+            ? join(sharedCacheDir, `${expectedSha.toLowerCase().slice(0, 16)}_${debAsset.name}`)
+            : null;
+        let reusedFromCache = false;
+        if (cachedDebPath && existsSync(cachedDebPath)) {
+          let sizeMatches = true;
+          if (expectedSize !== null) {
+            try {
+              sizeMatches = statSync(cachedDebPath).size === expectedSize;
+            } catch {
+              sizeMatches = false;
+            }
+          }
+          if (sizeMatches && verifyFileSha256(cachedDebPath, expectedSha)) {
+            try {
+              mkdirSync(destdir, { recursive: true });
+              linkOrCopyFile(cachedDebPath, debPath);
+              reusedFromCache = true;
+              console.log(
+                `[fetcher] Reusing cached RepoExe dependency '${pkgName}' [${repoArch}] (${debAsset.name})...`,
+              );
+            } catch {
+              rmSync(debPath, { force: true });
+            }
+          }
+        }
+        if (!reusedFromCache) {
+          try {
+            await downloadFile(downloadUrl, debPath, hasAuth, extraHeaders);
+          } catch {
+            rmSync(debPath, { force: true });
+            rollbackCandidate();
+            continue;
+          }
+          if (expectedSha && !verifyFileSha256(debPath, expectedSha)) {
+            rmSync(debPath, { force: true });
+            rollbackCandidate();
+            continue;
+          }
         }
         const debPkg = extractDebPackage(debPath);
         if (debPkg && debPkg !== pkgName) {
@@ -3459,6 +3504,14 @@ export async function fetchSingleDep(
             rollbackCandidate();
             continue;
           }
+        }
+        if (!reusedFromCache && cachedDebPath && sharedCacheDir) {
+          try {
+            mkdirSync(sharedCacheDir, { recursive: true });
+            const partialCachePath = `${cachedDebPath}.partial.${process.pid}`;
+            copyFileSync(debPath, partialCachePath);
+            renameSync(partialCachePath, cachedDebPath);
+          } catch {}
         }
         effectivePending.set(pkgName, debPath);
         fetched.add(pkgName);

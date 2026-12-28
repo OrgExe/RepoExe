@@ -698,6 +698,11 @@ export function prepareDebianDir(
             scanEtc(full);
           } else if (entry.isFile()) {
             const relPath = relative(stageDir, full).replace(/\\/g, '/');
+            // APT repo definition files (e.g. repoexe.sources, repoexe-gui.sources) should be
+            // removed cleanly on `apt remove` (matching tur-repo / x11-repo), not retained as conffiles.
+            if (relPath.endsWith('.sources') && relPath.includes('/etc/apt/sources.list.d/')) {
+              continue;
+            }
             conffileEntries.add(relPath.startsWith('/') ? relPath : `/${relPath}`);
           }
         }

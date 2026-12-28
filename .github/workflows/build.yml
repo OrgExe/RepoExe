@@ -108,9 +108,9 @@ jobs:
       - name: Generate GitHub App Token
         id: app_token
         if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@v3.5.0
         with:
-          app-id: ${{ vars.REPOEXE_APP_ID }}
+          client-id: ${{ vars.REPOEXE_CLIENT_ID }}
           private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
 
       - name: Generate Matrix Shards
@@ -891,9 +891,9 @@ jobs:
       - name: Generate GitHub App Token
         id: app_token
         if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true'
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@v3.5.0
         with:
-          app-id: ${{ vars.REPOEXE_APP_ID }}
+          client-id: ${{ vars.REPOEXE_CLIENT_ID }}
           private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
 
       - name: Build Full Site & Repository Indexes

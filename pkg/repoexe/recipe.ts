@@ -5,7 +5,7 @@ export const REPOEXE_VERSION = '1.0.0';
 export default defineRecipe({
   name: 'repoexe',
   version: REPOEXE_VERSION,
-  revision: 7,
+  revision: 8,
   arch: 'all',
   section: 'utils',
   interface: 'cli',

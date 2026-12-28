@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'repoexe-gui',
   version: '1.0.0',
-  revision: 0,
+  revision: 1,
   arch: 'all',
   section: 'utils',
   interface: 'cli',

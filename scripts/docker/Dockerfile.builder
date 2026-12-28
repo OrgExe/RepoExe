@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
  && curl -fsSL --retry 5 https://apt.llvm.org/llvm-snapshot.gpg.key -o /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
  && echo "deb https://apt.llvm.org/resolute/ llvm-toolchain-resolute-21 main" | tee /etc/apt/sources.list.d/llvm.list \
  && apt-get update && apt-get install -yq --no-install-recommends \
-    zstd locales apt-utils eatmydata sudo git aria2 \
+    zstd libarchive-tools locales apt-utils eatmydata sudo git aria2 \
     unzip patch xvfb xauth libgtk-3-dev libcairo2-dev libx11-dev libxext-dev libxrender-dev build-essential cmake ninja-build meson pkg-config gettext intltool itstool shellcheck \
     proot dpkg-dev gcc g++ clang lld llvm clang-21 lld-21 llvm-21 nasm ruby ruby-dev bison flex gperf guile-3.0 guile-3.0-dev libicu-dev \
     librsvg2-dev libxml2-dev libxml2-utils desktop-file-utils shared-mime-info appstream-util yelp-tools libssl-dev patchelf \

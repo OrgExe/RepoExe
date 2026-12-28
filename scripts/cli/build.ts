@@ -24,7 +24,7 @@ import {
   formatDebianFilenameVersion,
   getPackageSourceDateEpoch,
 } from '../builders/debian.ts';
-import { buildPacmanPackage } from '../builders/pacman.ts';
+import { buildPacmanPackage, formatPacmanVersion } from '../builders/pacman.ts';
 import { safeRenameSync, setupBionicCompat } from '../core/compat.ts';
 import {
   CANONICAL_ARCHES,
@@ -869,6 +869,16 @@ export function stageValidatedOutputs(
         } else {
           filesToCopy.push(file);
         }
+      }
+    } else if (file.endsWith('.pkg.tar.zst')) {
+      const expectedPacVer = recipe.version
+        ? formatPacmanVersion(recipe as PackageRecipe).fullVersion
+        : undefined;
+      const matchesTarget = targetPrefixes.some((p) =>
+        expectedPacVer ? file.startsWith(`${p}-${expectedPacVer}-`) : file.startsWith(`${p}-`),
+      );
+      if (matchesTarget) {
+        filesToCopy.push(file);
       }
     }
   }

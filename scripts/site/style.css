@@ -41,6 +41,110 @@ body {
     linear-gradient(to bottom, rgba(0, 229, 255, 0.02) 0%, transparent 100%);
 }
 
+/* Merged APT & Pacman direct download cards (brand colors) */
+.arch-dl-card {
+  background: var(--bg-titlebar);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.arch-dl-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.arch-dl-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.arch-dl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-highlight);
+  background: var(--bg-card);
+  color: var(--text-main);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.arch-dl-row.apt:hover {
+  border-color: #d70a53;
+  background: rgba(215, 10, 83, 0.12);
+}
+
+.arch-dl-row.pac:hover {
+  border-color: #1793d1;
+  background: rgba(23, 147, 209, 0.12);
+}
+
+.arch-dl-row-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.arch-dl-pill {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.1rem 0.36rem;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.arch-dl-pill.apt {
+  background: rgba(215, 10, 83, 0.16);
+  color: #ff4d88;
+}
+
+.arch-dl-pill.pac {
+  background: rgba(23, 147, 209, 0.18);
+  color: #38bdf8;
+}
+
+.arch-dl-fname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.arch-dl-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  font-size: 0.69rem;
+  color: var(--text-main);
+}
+
+.arch-dl-count-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  color: var(--text-dim);
+}
+
 .terminal-container {
   max-width: 1020px;
   margin: 0 auto;

@@ -78,7 +78,6 @@ export function getChangedPackages(repoRoot: string, dag?: DependencyGraph): Set
     const builderFormatMap: Record<string, string> = {
       'debian.ts': 'apt',
       'pacman.ts': 'pacman',
-      'pacman_repo.ts': 'pacman',
     };
 
     for (const f of files) {

@@ -4,14 +4,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildPacmanPackage } from '../builders/pacman.ts';
 import {
+  buildPacmanPackage,
   generatePacmanRepo,
   inspectPacmanArchive,
   parsePkgInfo,
   renderAlpmDesc,
   renderAlpmFiles,
-} from '../builders/pacman_repo.ts';
+} from '../builders/pacman.ts';
 import { isPackageReleaseTag } from '../cli/prune.ts';
 import type { PackageRecipe } from '../core/types.ts';
 

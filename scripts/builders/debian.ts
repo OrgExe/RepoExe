@@ -815,7 +815,7 @@ function assembleSingleDeb(
   if (checkDpkgThreadsMaxSupport()) {
     dpkgArgs.push('--threads-max=1');
   }
-  dpkgArgs.push('-Zxz', '-z6', stageDir, debPath);
+  dpkgArgs.push('-Zxz', '-z9', stageDir, debPath);
   const res = spawnSync('dpkg-deb', dpkgArgs, {
     encoding: 'utf-8',
     env: dpkgEnv,

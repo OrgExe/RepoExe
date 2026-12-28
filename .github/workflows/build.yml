@@ -757,6 +757,34 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Pacman Package Archives
+        if: '!cancelled()'
+        run: |
+          shopt -s nullglob
+          pkgs=(output_validated/*.pkg.tar.zst)
+          if [ "${#pkgs[@]}" -eq 0 ]; then
+            echo "No .pkg.tar.zst archives found in output_validated/; skipping Pacman check."
+            exit 0
+          fi
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          PACMAN_TESTER="ghcr.io/${OWNER}/repoexe-pacman-tester:latest"
+          if ! docker pull -q "$PACMAN_TESTER"; then
+            echo "::warning:: Could not pull ${PACMAN_TESTER}; skipping ALPM container check."
+            exit 0
+          fi
+          docker run --rm \
+            --volume "${{ github.workspace }}/output_validated:/pkgs:ro" \
+            "$PACMAN_TESTER" \
+            sh -ec '
+              for f in /pkgs/*.pkg.tar.zst; do
+                echo "Verifying $f..."
+                bsdtar -xOf "$f" .PKGINFO | grep -q "^pkgname = "
+                bsdtar -tf "$f" | grep -q "^\.MTREE$"
+                bsdtar -tf "$f" >/dev/null
+              done
+            '
+          echo "✓ Verified ${#pkgs[@]} Pacman package archive(s)."
+
       - name: Fix Cache Permissions Before Save
         if: matrix.cache && always()
         run: |
@@ -958,6 +986,18 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
         run: |
           bun scripts/cli/index_gen.ts --publish-apt
+
+      - name: Build & Publish Pacman Repository
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          bun scripts/builders/pacman_repo.ts --build --dir artifacts --out pacman-releases
+          if compgen -G "pacman-releases/pacman-*" >/dev/null; then
+            bun scripts/cli/index_gen.ts --publish-pacman
+          else
+            echo "No Pacman repository directories generated; skipping Pacman publish."
+          fi
 
       - name: Prune Outdated Release Assets & Tags
         env:

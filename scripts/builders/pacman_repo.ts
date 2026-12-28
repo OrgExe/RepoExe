@@ -12,6 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
+import { parseRecipe } from '../core/parser.ts';
+
 export const PACMAN_META_ENTRIES = new Set(['.PKGINFO', '.MTREE', '.INSTALL', '.BUILDINFO']);
 
 export interface ParsedPkgInfo {
@@ -412,5 +414,91 @@ export function publishPacmanReleases(
       );
     }
     console.log(`✓ Published Pacman metadata to GitHub Release '${tag}' (${files.length} files).`);
+  }
+}
+
+function collectPkgTarZst(dir: string, out: string[]): void {
+  if (!existsSync(dir)) {
+    return;
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectPkgTarZst(full, out);
+    } else if (entry.isFile() && entry.name.endsWith('.pkg.tar.zst')) {
+      out.push(full);
+    }
+  }
+}
+
+/**
+ * Scans `artifactsDir` for `.pkg.tar.zst` archives, groups them by recipe `component`
+ * (`main`/`gui`), optionally GPG-signs each package, copies archives (+ `.sig`) into
+ * `<outDir>/pacman-<component>/` so Pacman's `$repo` server URL resolves them from the same release
+ * tag, and generates ALPM DBs.
+ */
+export function buildPacmanReposFromDir(
+  artifactsDir: string,
+  outDir: string,
+  pkgsDir: string = join(process.cwd(), 'pkg'),
+): string[] {
+  const pkgFiles: string[] = [];
+  collectPkgTarZst(artifactsDir, pkgFiles);
+  if (pkgFiles.length === 0) {
+    return [];
+  }
+
+  const byComponent = new Map<string, string[]>();
+  const fingerprint = process.env.GPG_PRIVATE_KEY ? resolveGpgSigningFingerprint() : undefined;
+
+  for (const pkgPath of pkgFiles) {
+    const entry = inspectPacmanArchive(pkgPath);
+    const pkgName = entry.info.pkgname;
+    let component = 'main';
+    const recipePath = join(pkgsDir, pkgName, 'recipe.ts');
+    if (existsSync(recipePath)) {
+      try {
+        const recipe = parseRecipe(recipePath);
+        if (recipe.component) {
+          component = recipe.component;
+        }
+      } catch {}
+    }
+
+    const repoDir = join(outDir, `pacman-${component}`);
+    mkdirSync(repoDir, { recursive: true });
+    const destPkg = join(repoDir, basename(pkgPath));
+    copyFileSync(pkgPath, destPkg);
+
+    if (fingerprint) {
+      signFileDetached(destPkg, fingerprint);
+    }
+
+    const list = byComponent.get(component) || [];
+    list.push(destPkg);
+    byComponent.set(component, list);
+  }
+
+  const generatedDirs: string[] = [];
+  for (const [component, paths] of Array.from(byComponent.entries()).sort()) {
+    const repoDir = generatePacmanRepo(outDir, component, paths, {
+      signingFingerprint: fingerprint,
+    });
+    generatedDirs.push(repoDir);
+    console.log(`✓ Generated Pacman repo '${repoDir}' (${paths.length} package(s)).`);
+  }
+  return generatedDirs;
+}
+
+if (import.meta.main && process.argv.includes('--build')) {
+  const dirIdx = process.argv.indexOf('--dir');
+  const outIdx = process.argv.indexOf('--out');
+  const artifactsDir =
+    dirIdx !== -1 && process.argv[dirIdx + 1] ? process.argv[dirIdx + 1] : 'artifacts';
+  const outDir =
+    outIdx !== -1 && process.argv[outIdx + 1] ? process.argv[outIdx + 1] : 'pacman-releases';
+  const repos = buildPacmanReposFromDir(artifactsDir, outDir);
+  if (repos.length === 0) {
+    console.log('[pacman] No .pkg.tar.zst artifacts found; skipping Pacman DB generation.');
   }
 }

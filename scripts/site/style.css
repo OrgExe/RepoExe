@@ -138,6 +138,19 @@ body {
   gap: 0.35rem;
 }
 
+.term-pill-btn {
+  cursor: pointer;
+  color: var(--term-green);
+  border-color: rgba(39, 201, 63, 0.3);
+  background: rgba(39, 201, 63, 0.08);
+  transition: all 0.15s ease;
+}
+
+.term-pill-btn:hover {
+  background: rgba(39, 201, 63, 0.18);
+  color: #ffffff;
+}
+
 .pill-dot {
   width: 6px;
   height: 6px;
@@ -641,6 +654,49 @@ code {
   color: var(--term-amber);
   border-color: rgba(245, 158, 11, 0.35);
   background: rgba(245, 158, 11, 0.08);
+}
+
+.card-tag-chip {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--term-cyan);
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 3px;
+  padding: 0.06rem 0.38rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.card-tag-chip:hover {
+  background: rgba(0, 229, 255, 0.16);
+  color: #ffffff;
+}
+
+.dl-count-btn {
+  border: none;
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+
+.copy-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 50;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: #000000;
+  background: var(--term-green);
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  max-width: calc(100vw - 2rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Package Grid */

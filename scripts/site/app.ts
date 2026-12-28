@@ -117,8 +117,56 @@ let searchDebounceTimer: number | undefined;
 let tagsDrawerOpen = false;
 let wasOnDetailView = false;
 let pendingSearchFocus = false;
+let toastTimer: number | undefined;
 
 const copyResetTimers = new WeakMap<HTMLElement, number>();
+
+export function formatCompactNumber(num: number): string {
+  const n = Number.isFinite(num) ? Math.max(0, Math.floor(num)) : 0;
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) {
+    const val = n / 1000;
+    return `${val >= 100 ? Math.round(val) : Number(val.toFixed(1))}K`;
+  }
+  if (n < 1_000_000_000) {
+    const val = n / 1_000_000;
+    return `${val >= 100 ? Math.round(val) : Number(val.toFixed(1))}M`;
+  }
+  const val = n / 1_000_000_000;
+  return `${val >= 100 ? Math.round(val) : Number(val.toFixed(1))}B`;
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${Math.round(bytes)} B`;
+}
+
+function showToast(message: string): void {
+  const toast = document.getElementById('copyToast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.hidden = false;
+  if (toastTimer !== undefined) {
+    window.clearTimeout(toastTimer);
+  }
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+    toastTimer = undefined;
+  }, 1800);
+}
+
+function getSelectedTags(tagState: string): string[] {
+  if (!tagState || tagState === 'all') return [];
+  return Array.from(
+    new Set(
+      tagState
+        .split(',')
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
+}
 
 export function escapeHtml(str: string): string {
   return str
@@ -355,8 +403,11 @@ export function filterAndSortPackages(
     if (section !== 'all' && entry.lowerSection !== section) {
       return false;
     }
-    if (tag !== 'all' && !entry.tagsLower.includes(tag)) {
-      return false;
+    if (tag !== 'all') {
+      const required = getSelectedTags(tag);
+      if (required.length > 0 && !required.every((r) => entry.tagsLower.includes(r))) {
+        return false;
+      }
     }
     if (!search) return true;
     return entry.searchHaystack.includes(search);
@@ -432,6 +483,7 @@ export async function copyText(text: string, triggerEl: HTMLElement): Promise<vo
   try {
     await writeToClipboard(text);
     triggerEl.classList.add('copied');
+    showToast(`Copied: ${text}`);
     const hasLabel = Boolean(triggerEl.querySelector('span'));
     triggerEl.innerHTML = hasLabel
       ? '<span aria-hidden="true">✓</span><span>Copied!</span>'
@@ -671,8 +723,9 @@ function syncControlsState(): void {
   const tagsDrawer = document.getElementById('tagsDrawer');
   if (tagsDrawer) {
     tagsDrawer.hidden = !tagsDrawerOpen;
+    const activeTags = getSelectedTags(state.tag);
     for (const btn of tagsDrawer.querySelectorAll<HTMLButtonElement>('[data-filter-tag]')) {
-      const active = (btn.dataset.filterTag || 'all').toLowerCase() === state.tag;
+      const active = activeTags.includes((btn.dataset.filterTag || '').toLowerCase());
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
@@ -680,9 +733,10 @@ function syncControlsState(): void {
 
   const tagsToggle = document.getElementById('tagsToggle');
   if (tagsToggle) {
+    const activeTagCount = getSelectedTags(state.tag).length;
     tagsToggle.setAttribute('aria-expanded', String(tagsDrawerOpen));
-    tagsToggle.classList.toggle('active', tagsDrawerOpen || state.tag !== 'all');
-    tagsToggle.textContent = state.tag !== 'all' ? 'Tags •' : 'Tags';
+    tagsToggle.classList.toggle('active', tagsDrawerOpen || activeTagCount > 0);
+    tagsToggle.textContent = activeTagCount > 0 ? `Tags (${activeTagCount})` : 'Tags';
   }
 
   syncCustomDropdown(
@@ -762,9 +816,11 @@ function renderActiveFilters(): void {
     );
   }
   if (state.tag !== 'all') {
-    chips.push(
-      `<button type="button" class="active-chip" data-clear-filter="tag">${escapeHtml(formatTagLabel(state.tag))} <span aria-hidden="true">×</span></button>`,
-    );
+    for (const t of getSelectedTags(state.tag)) {
+      chips.push(
+        `<button type="button" class="active-chip" data-remove-tag="${escapeHtml(t)}">${escapeHtml(formatTagLabel(t))} <span aria-hidden="true">×</span></button>`,
+      );
+    }
   }
 
   if (chips.length === 0) {
@@ -856,6 +912,22 @@ function renderPackageCardHtml(pkg: PackageItem): string {
     ? `<button type="button" class="pkg-badge pkg-section-badge pkg-badge-btn" data-quick-section="${escapeHtml(pkg.section.toLowerCase())}" title="Filter by section: ${escapeHtml(pkg.section)}">${escapeHtml(pkg.section)}</button>`
     : '';
 
+  const tagChipsHtml = (pkg.tags || [])
+    .filter((t) => t.startsWith('game::') || t.startsWith('uitoolkit::'))
+    .map(
+      (t) =>
+        `<button type="button" class="card-tag-chip" data-quick-tag="${escapeHtml(t.toLowerCase())}" title="Filter by tag: ${escapeHtml(formatTagLabel(t))}">${escapeHtml(formatTagLabel(t))}</button>`,
+    )
+    .join('');
+
+  const avgSize = getPackageAverageSize(pkg);
+  const sizeBadgeHtml =
+    avgSize !== null
+      ? `<span class="pkg-size" title="${hasMultiArch ? `Average .deb size across arches (${formatByteSize(avgSize)})` : `Package .deb size (${formatByteSize(avgSize)})`}">${hasMultiArch ? '~' : ''}${escapeHtml(formatByteSize(avgSize))}</span>`
+      : !hasMultiArch && sizeStr && sizeStr !== 'Release Asset'
+        ? `<span class="pkg-size">${escapeHtml(sizeStr)}</span>`
+        : '';
+
   return `
     <article class="pkg-card">
       <div class="pkg-header">
@@ -868,6 +940,7 @@ function renderPackageCardHtml(pkg: PackageItem): string {
         <div class="pkg-badges">
           <button type="button" class="pkg-badge iface-${escapeHtml(pkgIface)} pkg-badge-btn" data-quick-iface="${escapeHtml(pkgIface)}" title="Filter by interface: ${escapeHtml(pkgIface.toUpperCase())}">${escapeHtml(pkgIface.toUpperCase())}</button>
           ${sectionBadge}
+          ${tagChipsHtml}
         </div>
         <p class="pkg-desc">${escapeHtml(desc.split('\n')[0])}</p>
       </div>
@@ -894,17 +967,17 @@ function renderPackageCardHtml(pkg: PackageItem): string {
       <div class="pkg-meta">
         <div class="pkg-meta-left">
           <span class="pkg-arch" title="${escapeHtml(archList)}">${escapeHtml(archSummary)}</span>
-          ${!hasMultiArch && sizeStr && sizeStr !== 'Release Asset' ? `<span class="pkg-size">${escapeHtml(sizeStr)}</span>` : ''}
+          ${sizeBadgeHtml}
         </div>
         <div class="pkg-meta-right">
-          <span class="pkg-downloads" title="Total downloads across all architectures">
+          <button type="button" class="pkg-downloads dl-count-btn" data-exact-downloads="${downloads}" data-dl-label="${escapeHtml(pkg.name)}" title="${downloads.toLocaleString()} total downloads (tap for exact count)" aria-label="${downloads.toLocaleString()} downloads for ${escapeHtml(pkg.name)}">
             <svg aria-hidden="true" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            ${downloads}
-          </span>
+            ${escapeHtml(formatCompactNumber(downloads))}
+          </button>
           <a href="#/pkg/${encodeURIComponent(pkg.name)}" class="pkg-details-link">Details →</a>
         </div>
       </div>
@@ -1062,14 +1135,14 @@ function renderDetailPage(pkgName: string): void {
               <h1 class="detail-title" tabindex="-1">${escapeHtml(pkg.name)}</h1>
               ${verStr ? `<span class="detail-version">${escapeHtml(verStr)}</span>` : ''}
             </div>
-            <div class="detail-downloads-badge" title="Total downloads across all architectures">
+            <button type="button" class="detail-downloads-badge dl-count-btn" data-exact-downloads="${pkg.total_downloads ?? 0}" data-dl-label="${escapeHtml(pkg.name)}" title="${(pkg.total_downloads ?? 0).toLocaleString()} total downloads across all architectures (tap for exact count)">
               <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span>${pkg.total_downloads ?? 0} downloads</span>
-            </div>
+              <span>${escapeHtml(formatCompactNumber(pkg.total_downloads ?? 0))} downloads</span>
+            </button>
           </div>
 
           <p class="detail-description">${escapeHtml(pkg.description || 'RepoExe compiled Termux package')}</p>
@@ -1297,6 +1370,15 @@ async function loadPackages(): Promise<void> {
     packagesData = Array.isArray(rawData) ? rawData : [];
     indexedPackages = packagesData.map(buildIndexedPackage);
     packageByLowerName = new Map(packagesData.map((p) => [p.name.toLowerCase(), p]));
+    const repoDlPill = document.getElementById('repoDownloadsPill');
+    if (repoDlPill) {
+      const totalDl = packagesData.reduce((acc, p) => acc + (p.total_downloads ?? 0), 0);
+      repoDlPill.textContent = `${formatCompactNumber(totalDl)} downloads`;
+      repoDlPill.dataset.exactDownloads = String(totalDl);
+      repoDlPill.dataset.dlLabel = 'Total repository';
+      repoDlPill.title = `${totalDl.toLocaleString()} total downloads (tap for exact count)`;
+      repoDlPill.hidden = false;
+    }
     renderFilterControls();
     handleRoute();
   } catch {
@@ -1442,8 +1524,30 @@ function initApp(): void {
 
     const tagBtn = target.closest<HTMLElement>('[data-filter-tag]');
     if (tagBtn) {
-      const clicked = (tagBtn.dataset.filterTag || 'all').toLowerCase();
-      applyFilterUpdate({ tag: state.tag === clicked ? 'all' : clicked });
+      const clicked = (tagBtn.dataset.filterTag || '').toLowerCase();
+      if (clicked) {
+        const current = getSelectedTags(state.tag);
+        const next = current.includes(clicked)
+          ? current.filter((t) => t !== clicked)
+          : [...current, clicked];
+        applyFilterUpdate({ tag: next.length > 0 ? next.join(',') : 'all' });
+      }
+      return;
+    }
+
+    const removeTagBtn = target.closest<HTMLElement>('[data-remove-tag]');
+    if (removeTagBtn) {
+      const rem = (removeTagBtn.dataset.removeTag || '').toLowerCase();
+      const next = getSelectedTags(state.tag).filter((t) => t !== rem);
+      applyFilterUpdate({ tag: next.length > 0 ? next.join(',') : 'all' });
+      return;
+    }
+
+    const dlBtn = target.closest<HTMLElement>('[data-exact-downloads]');
+    if (dlBtn) {
+      const count = Number(dlBtn.dataset.exactDownloads || 0);
+      const label = dlBtn.dataset.dlLabel || 'Downloads';
+      showToast(`${label}: ${count.toLocaleString()} downloads`);
       return;
     }
 
@@ -1463,9 +1567,13 @@ function initApp(): void {
 
     const quickTag = target.closest<HTMLElement>('[data-quick-tag]');
     if (quickTag) {
-      const val = (quickTag.dataset.quickTag || 'all').toLowerCase();
-      tagsDrawerOpen = true;
-      applyFilterUpdate({ tag: val }, true);
+      const val = (quickTag.dataset.quickTag || '').toLowerCase();
+      if (val) {
+        const current = getSelectedTags(state.tag);
+        const next = current.includes(val) ? current.filter((t) => t !== val) : [...current, val];
+        tagsDrawerOpen = true;
+        applyFilterUpdate({ tag: next.length > 0 ? next.join(',') : 'all' }, true);
+      }
       return;
     }
 

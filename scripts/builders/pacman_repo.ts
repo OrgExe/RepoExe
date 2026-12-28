@@ -15,6 +15,7 @@ import { basename, join, resolve } from 'node:path';
 import { parseRecipe } from '../core/parser.ts';
 
 export const PACMAN_META_ENTRIES = new Set(['.PKGINFO', '.MTREE', '.INSTALL', '.BUILDINFO']);
+export const PACMAN_TARGET_ARCHES = ['aarch64', 'armv7h', 'x86_64', 'i686'] as const;
 
 export interface ParsedPkgInfo {
   pkgname: string;
@@ -285,10 +286,16 @@ export function generatePacmanRepo(
   outputDir: string,
   component: string,
   packagePaths: string[],
-  options?: { requireSigned?: boolean; signingFingerprint?: string },
+  options?: {
+    arch?: string;
+    requireSigned?: boolean;
+    signingFingerprint?: string;
+    emitTarGzAliases?: boolean;
+  },
 ): string {
   const repoName = `pacman-${component}`;
-  const repoDir = join(outputDir, repoName);
+  const dirNameTag = options?.arch ? `${repoName}-${options.arch}` : repoName;
+  const repoDir = join(outputDir, dirNameTag);
   mkdirSync(repoDir, { recursive: true });
 
   const entries = packagePaths
@@ -326,6 +333,7 @@ export function generatePacmanRepo(
     const dbAliasPath = resolve(repoDir, `${repoName}.db`);
     const filesTarPath = resolve(repoDir, `${repoName}.files.tar.gz`);
     const filesAliasPath = resolve(repoDir, `${repoName}.files`);
+    const emitTarGz = options?.emitTarGzAliases !== false;
 
     if (uniqueDirs.length > 0) {
       execFileSync('bsdtar', ['-czf', dbTarPath, '-C', dbStage, ...uniqueDirs]);
@@ -337,6 +345,10 @@ export function generatePacmanRepo(
 
     copyFileSync(dbTarPath, dbAliasPath);
     copyFileSync(filesTarPath, filesAliasPath);
+    if (!emitTarGz) {
+      rmSync(dbTarPath, { force: true });
+      rmSync(filesTarPath, { force: true });
+    }
 
     const fingerprint =
       options?.signingFingerprint ??
@@ -349,9 +361,11 @@ export function generatePacmanRepo(
           'Pacman repository signing is required but no GPG signing fingerprint is available.',
         );
       }
-      signFileDetached(dbTarPath, fingerprint);
+      if (emitTarGz) {
+        signFileDetached(dbTarPath, fingerprint);
+        signFileDetached(filesTarPath, fingerprint);
+      }
       signFileDetached(dbAliasPath, fingerprint);
-      signFileDetached(filesTarPath, fingerprint);
       signFileDetached(filesAliasPath, fingerprint);
     }
 
@@ -432,10 +446,9 @@ function collectPkgTarZst(dir: string, out: string[]): void {
 }
 
 /**
- * Scans `artifactsDir` for `.pkg.tar.zst` archives, groups them by recipe `component`
- * (`main`/`gui`), optionally GPG-signs each package, copies archives (+ `.sig`) into
- * `<outDir>/pacman-<component>/` so Pacman's `$repo` server URL resolves them from the same release
- * tag, and generates ALPM DBs.
+ * Scans `artifactsDir` for `.pkg.tar.zst` archives, groups them by `(component, arch)`
+ * (`pacman-<component>-<arch>`), embeds GPG signatures via `%PGPSIG%` inside the `.db` (without
+ * uploading standalone `.pkg.tar.zst.sig` or duplicate `.tar.gz` assets), and generates ALPM DBs.
  */
 export function buildPacmanReposFromDir(
   artifactsDir: string,
@@ -448,46 +461,66 @@ export function buildPacmanReposFromDir(
     return [];
   }
 
-  const byComponent = new Map<string, string[]>();
+  const byRepoArch = new Map<string, { component: string; arch: string; paths: string[] }>();
   const fingerprint = process.env.GPG_PRIVATE_KEY ? resolveGpgSigningFingerprint() : undefined;
+  const tempSigs: string[] = [];
 
-  for (const pkgPath of pkgFiles) {
-    const entry = inspectPacmanArchive(pkgPath);
-    const pkgName = entry.info.pkgname;
-    let component = 'main';
-    const recipePath = join(pkgsDir, pkgName, 'recipe.ts');
-    if (existsSync(recipePath)) {
-      try {
-        const recipe = parseRecipe(recipePath);
-        if (recipe.component) {
-          component = recipe.component;
+  try {
+    for (const pkgPath of pkgFiles) {
+      const entry = inspectPacmanArchive(pkgPath);
+      const pkgName = entry.info.pkgname;
+      let component = 'main';
+      const recipePath = join(pkgsDir, pkgName, 'recipe.ts');
+      if (existsSync(recipePath)) {
+        try {
+          const recipe = parseRecipe(recipePath);
+          if (recipe.component) {
+            component = recipe.component;
+          }
+        } catch {}
+      }
+
+      const targetArches =
+        entry.info.arch === 'any' ? [...PACMAN_TARGET_ARCHES] : [entry.info.arch];
+
+      for (const targetArch of targetArches) {
+        const key = `pacman-${component}-${targetArch}`;
+        const repoDir = join(outDir, key);
+        mkdirSync(repoDir, { recursive: true });
+        const destPkg = join(repoDir, basename(pkgPath));
+        copyFileSync(pkgPath, destPkg);
+
+        if (fingerprint) {
+          tempSigs.push(signFileDetached(destPkg, fingerprint));
         }
-      } catch {}
+
+        const bucket = byRepoArch.get(key) || { component, arch: targetArch, paths: [] };
+        bucket.paths.push(destPkg);
+        byRepoArch.set(key, bucket);
+      }
     }
 
-    const repoDir = join(outDir, `pacman-${component}`);
-    mkdirSync(repoDir, { recursive: true });
-    const destPkg = join(repoDir, basename(pkgPath));
-    copyFileSync(pkgPath, destPkg);
-
-    if (fingerprint) {
-      signFileDetached(destPkg, fingerprint);
+    const generatedDirs: string[] = [];
+    for (const [, bucket] of Array.from(byRepoArch.entries()).sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const repoDir = generatePacmanRepo(outDir, bucket.component, bucket.paths, {
+        arch: bucket.arch,
+        signingFingerprint: fingerprint,
+        emitTarGzAliases: false,
+      });
+      generatedDirs.push(repoDir);
+      console.log(`✓ Generated Pacman repo '${repoDir}' (${bucket.paths.length} package(s)).`);
     }
-
-    const list = byComponent.get(component) || [];
-    list.push(destPkg);
-    byComponent.set(component, list);
+    return generatedDirs;
+  } finally {
+    // Remove temporary standalone .pkg.tar.zst.sig files; signatures are embedded via %PGPSIG% in .db
+    for (const sigPath of tempSigs) {
+      if (existsSync(sigPath)) {
+        rmSync(sigPath, { force: true });
+      }
+    }
   }
-
-  const generatedDirs: string[] = [];
-  for (const [component, paths] of Array.from(byComponent.entries()).sort()) {
-    const repoDir = generatePacmanRepo(outDir, component, paths, {
-      signingFingerprint: fingerprint,
-    });
-    generatedDirs.push(repoDir);
-    console.log(`✓ Generated Pacman repo '${repoDir}' (${paths.length} package(s)).`);
-  }
-  return generatedDirs;
 }
 
 if (import.meta.main && process.argv.includes('--build')) {

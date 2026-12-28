@@ -262,29 +262,34 @@ export async function fetchLivePacmanPackagesByArch(
     byArch[arch] = new Map<string, string>();
   }
 
-  await Promise.all(
-    components.map(async (component) => {
-      const url = `${baseUrl}/pacman-${component}/pacman-${component}.db`;
-      const res = await fetch(url);
-      if (res.status === 404) {
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(`Failed to fetch Pacman DB ${url}: HTTP ${res.status}`);
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      const parsedByArch = parsePacmanDbArchiveByArch(bytes, arches);
-      for (const arch of arches) {
-        const targetMap = byArch[arch];
-        for (const [pkg, ver] of parsedByArch[arch]) {
-          const existing = targetMap.get(pkg);
-          if (!existing || compareDebianVersions(ver, existing) > 0) {
-            targetMap.set(pkg, ver);
+  const tasks: Array<Promise<void>> = [];
+  for (const component of components) {
+    for (const arch of arches) {
+      const pacArch = mapArchToPacman(arch);
+      tasks.push(
+        (async () => {
+          const url = `${baseUrl}/pacman-${component}-${pacArch}/pacman-${component}.db`;
+          const res = await fetch(url);
+          if (res.status === 404) {
+            return;
           }
-        }
-      }
-    }),
-  );
+          if (!res.ok) {
+            throw new Error(`Failed to fetch Pacman DB ${url}: HTTP ${res.status}`);
+          }
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          const parsedByArch = parsePacmanDbArchiveByArch(bytes, [arch]);
+          const targetMap = byArch[arch];
+          for (const [pkg, ver] of parsedByArch[arch]) {
+            const existing = targetMap.get(pkg);
+            if (!existing || compareDebianVersions(ver, existing) > 0) {
+              targetMap.set(pkg, ver);
+            }
+          }
+        })(),
+      );
+    }
+  }
+  await Promise.all(tasks);
   return byArch;
 }
 
@@ -328,6 +333,29 @@ export function findPacmanRepoDrift(
   return drift.sort((a, b) => a.name.localeCompare(b.name) || a.arch.localeCompare(b.arch));
 }
 
+function formatCompactCell(items: RepoDriftItem[] | undefined): string {
+  if (!items || items.length === 0) {
+    return '✅';
+  }
+  const expected = items[0].expectedVersion;
+  const missing = items.filter((i) => i.status === 'missing').map((i) => i.arch);
+  const outdated = items.filter((i) => i.status === 'outdated');
+
+  if (missing.length === TARGET_ARCHES.length && outdated.length === 0) {
+    return `❌ missing (\`${expected}\`)`;
+  }
+
+  const parts: string[] = [];
+  if (missing.length > 0) {
+    parts.push(`❌ ${missing.join(', ')}`);
+  }
+  if (outdated.length > 0) {
+    const outSummary = outdated.map((i) => `${i.arch} \`${i.publishedVersion}\``).join(', ');
+    parts.push(`⚠️ ${outSummary} → \`${expected}\``);
+  }
+  return parts.join(' · ');
+}
+
 export function formatCombinedDriftMarkdown(
   aptDrift: RepoDriftItem[],
   pacmanDrift: RepoDriftItem[],
@@ -335,14 +363,34 @@ export function formatCombinedDriftMarkdown(
   if (aptDrift.length === 0 && pacmanDrift.length === 0) {
     return 'All recipes are in sync with the live APT and Pacman repositories.';
   }
-  const sections: string[] = [];
-  if (aptDrift.length > 0) {
-    sections.push(`### APT\n\n${formatDriftMarkdown(aptDrift, 'APT')}`);
+  const aptByPkg = new Map<string, RepoDriftItem[]>();
+  for (const item of aptDrift) {
+    const list = aptByPkg.get(item.name) ?? [];
+    list.push(item);
+    aptByPkg.set(item.name, list);
   }
-  if (pacmanDrift.length > 0) {
-    sections.push(`### Pacman\n\n${formatDriftMarkdown(pacmanDrift, 'Pacman')}`);
+  const pacByPkg = new Map<string, RepoDriftItem[]>();
+  for (const item of pacmanDrift) {
+    const list = pacByPkg.get(item.name) ?? [];
+    list.push(item);
+    pacByPkg.set(item.name, list);
   }
-  return sections.join('\n\n');
+
+  const allNames = Array.from(new Set([...aptByPkg.keys(), ...pacByPkg.keys()])).sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const summary = `**Summary:** APT: ${aptByPkg.size} · Pacman: ${pacByPkg.size} package(s) out of sync`;
+  const lines = [
+    summary,
+    '',
+    '| Package | APT | Pacman |',
+    '| :--- | :--- | :--- |',
+    ...allNames.map(
+      (name) =>
+        `| \`${name}\` | ${formatCompactCell(aptByPkg.get(name))} | ${formatCompactCell(pacByPkg.get(name))} |`,
+    ),
+  ];
+  return lines.join('\n');
 }
 
 export function loadAllRecipes(pkgRoot = resolve('pkg')): PackageRecipe[] {

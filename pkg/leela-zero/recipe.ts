@@ -18,7 +18,6 @@ export default defineRecipe({
   source: 'https://github.com/gcp/leela-zero.git#v{version}',
   build_deps: ['boost', 'boost-headers', 'eigen', 'zlib', 'opencl-headers', 'ocl-icd'],
   deps: ['boost', 'zlib', 'ocl-icd'],
-  heavy_build: true,
   resources: {
     zram: 0,
     swap: 2,

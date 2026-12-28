@@ -87,7 +87,6 @@ export default defineRecipe({
     'xxhash',
     'zstd',
   ],
-  heavy_build: true,
   resources: {
     zram: 0,
     swap: 0,

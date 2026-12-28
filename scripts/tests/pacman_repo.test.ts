@@ -150,3 +150,64 @@ test('isPackageReleaseTag ignores pacman-* metadata suite tags', () => {
     rmSync(pkgDir, { recursive: true, force: true });
   }
 });
+
+test('generatePacmanRepo merges existing DB, replaces upgraded pkg, and drops disallowed entries', () => {
+  if (!hasCommand('bsdtar') || !hasCommand('gzip')) {
+    return;
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'pacman-repo-merge-test-'));
+  try {
+    const pkgOut = join(tmp, 'pkgs');
+    const buildPkg = (name: string, version: string, revision = 0): string => {
+      const stageDir = join(tmp, `stage-${name}-${version}-${revision}`);
+      mkdirSync(join(stageDir, 'data/data/com.termux/files/usr/bin'), { recursive: true });
+      writeFileSync(
+        join(stageDir, `data/data/com.termux/files/usr/bin/${name}`),
+        `#!/bin/sh\necho ${name} ${version}\n`,
+        { mode: 0o755 },
+      );
+      const recipe = {
+        ...makeRecipe(),
+        name,
+        version,
+        revision,
+      } as PackageRecipe;
+      const rel = buildPacmanPackage(recipe, stageDir, pkgOut, 'aarch64', {
+        buildDate: 1700000000,
+      });
+      const abs = join(process.cwd(), rel);
+      return existsSync(abs) ? abs : join(pkgOut, rel);
+    };
+
+    const alphaV1 = buildPkg('alpha', '1.0.0', 0);
+    const betaV1 = buildPkg('beta', '1.0.0', 0);
+    const gammaV1 = buildPkg('gamma', '1.0.0', 0);
+    const alphaV2 = buildPkg('alpha', '2.0.0', 0);
+
+    const initialOut = join(tmp, 'repos-initial');
+    const initialDir = generatePacmanRepo(initialOut, 'main', [alphaV1, betaV1, gammaV1]);
+
+    const mergedOut = join(tmp, 'repos-merged');
+    const mergedDir = generatePacmanRepo(mergedOut, 'main', [alphaV2], {
+      existingDbPath: join(initialDir, 'pacman-main.db'),
+      existingFilesPath: join(initialDir, 'pacman-main.files'),
+      allowedFilenames: new Set([
+        'alpha-2.0.0-1-aarch64.pkg.tar.zst',
+        'beta-1.0.0-1-aarch64.pkg.tar.zst',
+      ]),
+    });
+
+    const entries = execFileSync('bsdtar', ['-tf', join(mergedDir, 'pacman-main.db')], {
+      encoding: 'utf-8',
+    })
+      .trim()
+      .split('\n')
+      .filter((line) => line.endsWith('/desc'))
+      .map((line) => line.replace('/desc', ''))
+      .sort();
+
+    expect(entries).toEqual(['alpha-2.0.0-1', 'beta-1.0.0-1']);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

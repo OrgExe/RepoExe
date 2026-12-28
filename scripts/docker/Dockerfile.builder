@@ -104,7 +104,7 @@ RUN chmod 0755 /usr/local/bin/repoexe-setup-python-crossenv \
       patch --no-backup-if-mismatch -p1 -d /opt/crossenv < "$patch"; \
     done \
  && mkdir -p /opt/python-wheels \
- && python3 -m pip download --no-deps --only-binary=:all: \
+ && python3 -m pip download --only-binary=:all: \
       -d /opt/python-wheels 'setuptools>=70' 'wheel>=0.46' \
  && rm -rf /tmp/crossenv.tar.gz /tmp/crossenv-patches
 

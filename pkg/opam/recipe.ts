@@ -14,7 +14,6 @@ export default defineRecipe({
   homepage: 'https://opam.ocaml.org/',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  heavy_build: true,
   deps: ['curl', 'git', 'libc++', 'ocaml', 'patch', 'tar', 'unzip'],
   recommends: ['bzip2', 'm4', 'make', 'rsync', 'xz-utils'],
   source: 'https://github.com/ocaml/opam/releases/download/{version}/opam-full-{version}.tar.gz',

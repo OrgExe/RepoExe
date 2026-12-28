@@ -14,7 +14,6 @@ export default defineRecipe({
   homepage: 'https://www.cis.upenn.edu/~bcpierce/unison/',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  heavy_build: true,
   suggests: ['openssh'],
   source: 'https://github.com/bcpierce00/unison/archive/refs/tags/v{version}.tar.gz',
   sha256: '0f14154611a2dfebb8c229be85ceda29a750eace4fb75d06e0d43fe5b58a6e87',

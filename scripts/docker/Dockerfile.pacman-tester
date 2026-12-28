@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+FROM termux/termux-docker-pacman:x86_64
+
+ENV PREFIX=/data/data/com.termux/files/usr \
+    HOME=/data/data/com.termux/files/home \
+    PATH=/data/data/com.termux/files/usr/bin:${PATH} \
+    LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib
+
+USER root
+RUN mkdir -p /tmp /data/data/com.termux/files/usr/tmp \
+ && chmod 1777 /tmp /data/data/com.termux/files/usr/tmp \
+ && chown -R 1000:1000 /data/data/com.termux/files
+
+USER 1000:1000
+WORKDIR /data/data/com.termux/files/home
+
+# Lightweight Termux Pacman image for validating .pkg.tar.zst install, hooks, signatures, and removal.
+# Full runtime smoke tests continue to run exclusively in Dockerfile.tester (APT).
+RUN pacman-key --init \
+ && pacman-key --populate \
+ && pacman -Syu --noconfirm \
+      binutils \
+      coreutils \
+      gnupg \
+      gzip \
+      libarchive \
+      tar \
+      zstd \
+ && pacman -Scc --noconfirm \
+ && rm -rf ${PREFIX}/var/cache/pacman/pkg/*

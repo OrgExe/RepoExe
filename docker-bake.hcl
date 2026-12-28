@@ -3,7 +3,7 @@ variable "REPO_OWNER" {
 }
 
 group "default" {
-  targets = ["builder", "tester"]
+  targets = ["builder", "tester", "pacman-tester"]
 }
 
 target "builder" {
@@ -22,4 +22,13 @@ target "tester" {
   tags       = ["ghcr.io/${REPO_OWNER}/repoexe-tester:latest"]
   cache-from = ["type=registry,ref=ghcr.io/${REPO_OWNER}/repoexe-tester:cache"]
   cache-to   = ["type=registry,ref=ghcr.io/${REPO_OWNER}/repoexe-tester:cache,mode=max,compression=zstd,compression-level=3,force-compression=true,oci-mediatypes=true"]
+}
+
+target "pacman-tester" {
+  context    = "."
+  dockerfile = "scripts/docker/Dockerfile.pacman-tester"
+  platforms  = ["linux/amd64"]
+  tags       = ["ghcr.io/${REPO_OWNER}/repoexe-pacman-tester:latest"]
+  cache-from = ["type=registry,ref=ghcr.io/${REPO_OWNER}/repoexe-pacman-tester:cache"]
+  cache-to   = ["type=registry,ref=ghcr.io/${REPO_OWNER}/repoexe-pacman-tester:cache,mode=max,compression=zstd,compression-level=3,force-compression=true,oci-mediatypes=true"]
 }

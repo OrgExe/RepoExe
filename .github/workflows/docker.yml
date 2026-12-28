@@ -53,3 +53,5 @@ jobs:
             builder.tags=ghcr.io/${{ env.OWNER }}/repoexe-builder:${{ github.sha }}
             tester.tags=ghcr.io/${{ env.OWNER }}/repoexe-tester:latest
             tester.tags=ghcr.io/${{ env.OWNER }}/repoexe-tester:${{ github.sha }}
+            pacman-tester.tags=ghcr.io/${{ env.OWNER }}/repoexe-pacman-tester:latest
+            pacman-tester.tags=ghcr.io/${{ env.OWNER }}/repoexe-pacman-tester:${{ github.sha }}

@@ -181,9 +181,25 @@ Components: gui main
         status: 'missing',
       },
     ]);
-    const combined = formatCombinedDriftMarkdown([], pacDrift);
+    const combined = formatCombinedDriftMarkdown([], pacDrift, recipes);
     expect(combined).toContain('| Package | APT | Pacman |');
-    expect(combined).toContain('| `tool` | ✅ | ❌ aarch64 |');
+    expect(combined).toContain('| `tool` | ✅ | ❌ `2.0.0-1` |');
     expect(combined).toContain('APT: 0 · Pacman: 1 package(s) out of sync');
+
+    // Partial missing arch on a multi-arch package still lists only the missing arch
+    const multiRecipes = [
+      { name: 'multi', version: '1.0.0', revision: 0, arches: ['aarch64', 'x86_64'] },
+    ];
+    const partialDrift = [
+      {
+        name: 'multi',
+        arch: 'x86_64',
+        expectedVersion: '1.0.0-1',
+        publishedVersion: null,
+        status: 'missing' as const,
+      },
+    ];
+    const partialMd = formatCombinedDriftMarkdown([], partialDrift, multiRecipes);
+    expect(partialMd).toContain('| `multi` | ✅ | ❌ x86_64 |');
   });
 });

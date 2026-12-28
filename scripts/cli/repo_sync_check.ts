@@ -333,16 +333,17 @@ export function findPacmanRepoDrift(
   return drift.sort((a, b) => a.name.localeCompare(b.name) || a.arch.localeCompare(b.arch));
 }
 
-function formatCompactCell(items: RepoDriftItem[] | undefined): string {
+function formatCompactCell(items: RepoDriftItem[] | undefined, expectedArchCount?: number): string {
   if (!items || items.length === 0) {
     return '✅';
   }
   const expected = items[0].expectedVersion;
   const missing = items.filter((i) => i.status === 'missing').map((i) => i.arch);
   const outdated = items.filter((i) => i.status === 'outdated');
+  const totalArches = expectedArchCount ?? TARGET_ARCHES.length;
 
-  if (missing.length === TARGET_ARCHES.length && outdated.length === 0) {
-    return `❌ missing (\`${expected}\`)`;
+  if (missing.length === totalArches && outdated.length === 0) {
+    return `❌ \`${expected}\``;
   }
 
   const parts: string[] = [];
@@ -359,9 +360,16 @@ function formatCompactCell(items: RepoDriftItem[] | undefined): string {
 export function formatCombinedDriftMarkdown(
   aptDrift: RepoDriftItem[],
   pacmanDrift: RepoDriftItem[],
+  recipes?: Array<Pick<PackageRecipe, 'name'> & Partial<Pick<PackageRecipe, 'arch' | 'arches'>>>,
 ): string {
   if (aptDrift.length === 0 && pacmanDrift.length === 0) {
     return 'All recipes are in sync with the live APT and Pacman repositories.';
+  }
+  const expectedArchCountByPkg = new Map<string, number>();
+  if (recipes) {
+    for (const recipe of recipes) {
+      expectedArchCountByPkg.set(recipe.name, getExpectedArchitectures(recipe).length);
+    }
   }
   const aptByPkg = new Map<string, RepoDriftItem[]>();
   for (const item of aptDrift) {
@@ -385,10 +393,10 @@ export function formatCombinedDriftMarkdown(
     '',
     '| Package | APT | Pacman |',
     '| :--- | :--- | :--- |',
-    ...allNames.map(
-      (name) =>
-        `| \`${name}\` | ${formatCompactCell(aptByPkg.get(name))} | ${formatCompactCell(pacByPkg.get(name))} |`,
-    ),
+    ...allNames.map((name) => {
+      const expectedCount = expectedArchCountByPkg.get(name);
+      return `| \`${name}\` | ${formatCompactCell(aptByPkg.get(name), expectedCount)} | ${formatCompactCell(pacByPkg.get(name), expectedCount)} |`;
+    }),
   ];
   return lines.join('\n');
 }
@@ -507,14 +515,14 @@ if (import.meta.main) {
         JSON.stringify({ baseUrl, totalRecipes: recipes.length, drift, pacmanDrift }, null, 2),
       );
     } else if (markdownFlag) {
-      console.log(formatCombinedDriftMarkdown(drift, pacmanDrift));
+      console.log(formatCombinedDriftMarkdown(drift, pacmanDrift, recipes));
     } else if (totalDrift === 0) {
       console.log(`✓ All ${recipes.length} recipes are synced with APT and Pacman at ${baseUrl}`);
     } else {
       console.error(
         `✗ Found ${totalDrift} out-of-sync package entries (APT: ${drift.length}, Pacman: ${pacmanDrift.length}) against ${baseUrl}:`,
       );
-      console.error(formatCombinedDriftMarkdown(drift, pacmanDrift));
+      console.error(formatCombinedDriftMarkdown(drift, pacmanDrift, recipes));
     }
 
     process.exit(totalDrift > 0 ? 1 : 0);

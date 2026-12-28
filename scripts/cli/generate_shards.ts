@@ -8,7 +8,7 @@ import {
   normalizeArch,
   parseDependencyList,
 } from '../core/dependencies.ts';
-import { checkExistingReleaseHash } from '../core/fetcher.ts';
+import { checkExistingReleaseHash, type ReleaseTagData } from '../core/fetcher.ts';
 import { computeStateHash, parseRecipe } from '../core/parser.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import type { PackageRecipe } from '../core/types.ts';
@@ -251,10 +251,16 @@ export async function buildMatrixLayer(
     return archOrderCache.get(arch)!;
   };
 
-  for (const p of pkgsList) {
+  const releaseDataCache = new Map<string, Promise<ReleaseTagData | null>>();
+  const checkConcurrency = 12;
+  const candidateResults: Candidate[][] = Array.from({ length: pkgsList.length }, () => []);
+  let nextPkgIdx = 0;
+
+  const processPackage = async (pkgIdx: number): Promise<void> => {
+    const p = pkgsList[pkgIdx];
     const recipePath = join(pkgsDir, p, 'recipe.ts');
     if (!dag.recipes[p] && !existsSync(recipePath)) {
-      continue;
+      return;
     }
 
     try {
@@ -301,7 +307,7 @@ export async function buildMatrixLayer(
         if (
           !forceRebuild &&
           stateHash &&
-          (await checkExistingReleaseHash(p, stateHash, checkArch, r))
+          (await checkExistingReleaseHash(p, stateHash, checkArch, r, releaseDataCache))
         ) {
           console.error(
             `Notice: Skipping matrix shard for ${p} [${checkArch}] (state_hash unchanged).`,
@@ -317,7 +323,7 @@ export async function buildMatrixLayer(
           medianObservedSec;
         const isDynamicHeavy = estimatedDurationSec > dynamicHeavyThresholdSec;
 
-        candidates.push({
+        candidateResults[pkgIdx].push({
           pkg: p,
           targetArch,
           checkArch,
@@ -337,6 +343,18 @@ export async function buildMatrixLayer(
     } catch (err: any) {
       console.error(`Notice: Failed to build matrix layer for ${p}: ${err.message}`);
     }
+  };
+
+  const workers = Array.from({ length: Math.min(checkConcurrency, pkgsList.length) }, async () => {
+    while (nextPkgIdx < pkgsList.length) {
+      const idx = nextPkgIdx++;
+      await processPackage(idx);
+    }
+  });
+  await Promise.all(workers);
+
+  for (const batch of candidateResults) {
+    candidates.push(...batch);
   }
 
   const heavyCandidates = candidates.filter((c) => c.heavy);
@@ -488,13 +506,43 @@ export async function buildMatrixLayer(
       const indepGroup = group.filter((c) => !depPkgsInGroup.has(c.pkg));
       const depDur = depGroup.reduce((sum, c) => sum + c.estimatedDurationSec, 0);
       const totalDur = groupTotalDuration.get(key) || 1;
-      const depSlots = Math.max(
-        1,
-        Math.min(depGroup.length, slots - 1, Math.round((depDur / totalDur) * slots)),
-      );
-      const depBatches = chunkTopological(depGroup, depSlots);
-      const indepSlots = Math.max(1, slots - depBatches.length);
-      batches = [...depBatches, ...packLpt(indepGroup, indepSlots)];
+      if (
+        slots >= 2 &&
+        indepGroup.length > slots * 4 &&
+        depGroup.length <= 4 &&
+        depDur / totalDur < 0.15
+      ) {
+        const packed = packLpt(
+          group.filter((c) => !depPkgsInGroup.has(c.pkg)),
+          slots,
+        );
+        if (packed.length > 0) {
+          // Place the entire tiny depGroup (in topological order) into the lightest batch.
+          // Safe because indepGroup has zero dependency edges to depGroup.
+          const orderedDep = [...depGroup].sort((a, b) => a.priority - b.priority);
+          let lightestIdx = 0;
+          let lightestDur = Infinity;
+          for (let i = 0; i < packed.length; i++) {
+            const d = packed[i].reduce((sum, c) => sum + c.estimatedDurationSec, 0);
+            if (d < lightestDur) {
+              lightestDur = d;
+              lightestIdx = i;
+            }
+          }
+          packed[lightestIdx] = [...orderedDep, ...packed[lightestIdx]];
+          batches = packed;
+        } else {
+          batches = chunkTopological(depGroup, 1);
+        }
+      } else {
+        const depSlots = Math.max(
+          1,
+          Math.min(depGroup.length, slots - 1, Math.round((depDur / totalDur) * slots)),
+        );
+        const depBatches = chunkTopological(depGroup, depSlots);
+        const indepSlots = Math.max(1, slots - depBatches.length);
+        batches = [...depBatches, ...packLpt(indepGroup, indepSlots)];
+      }
     }
 
     for (const [batchIdx, batch] of batches.entries()) {

@@ -1235,28 +1235,40 @@ export function pruneReleaseTags(): void {
 
   if (deletionTasks.length > 0) {
     console.log(`🗑️ Found ${deletionTasks.length} outdated asset(s) to prune...`);
+    const liveAssetsByTag = new Map<string, Array<{ name?: string; state?: string }> | null>();
     for (const task of deletionTasks) {
       // Re-verify that replacement assets still exist on release before deleting (Thread #6, #7, #8)
-      const currentReleaseView = spawnSync(
-        'gh',
-        ['release', 'view', task.tag, '--json', 'assets'],
-        {
-          encoding: 'utf-8',
-        },
-      );
-      if (currentReleaseView.status !== 0 || !currentReleaseView.stdout) {
-        console.warn(
-          `::warning:: Skipping deletion of '${task.name}' on '${task.tag}': failed to query live release assets.`,
+      let liveAssets = liveAssetsByTag.get(task.tag);
+      if (liveAssets === undefined) {
+        const currentReleaseView = spawnSync(
+          'gh',
+          ['release', 'view', task.tag, '--json', 'assets'],
+          {
+            encoding: 'utf-8',
+          },
         );
-        continue;
+        if (currentReleaseView.status !== 0 || !currentReleaseView.stdout) {
+          console.warn(
+            `::warning:: Skipping deletion of '${task.name}' on '${task.tag}': failed to query live release assets.`,
+          );
+          liveAssetsByTag.set(task.tag, null);
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(currentReleaseView.stdout);
+          liveAssets = (parsed.assets || []) as Array<{ name?: string; state?: string }>;
+          liveAssetsByTag.set(task.tag, liveAssets);
+        } catch {
+          console.warn(
+            `::warning:: Skipping deletion of '${task.name}' on '${task.tag}': invalid JSON from release assets query.`,
+          );
+          liveAssetsByTag.set(task.tag, null);
+          continue;
+        }
       }
-      let liveAssets: Array<{ name?: string; state?: string }> = [];
-      try {
-        const parsed = JSON.parse(currentReleaseView.stdout);
-        liveAssets = (parsed.assets || []) as Array<{ name?: string; state?: string }>;
-      } catch {
+      if (liveAssets === null) {
         console.warn(
-          `::warning:: Skipping deletion of '${task.name}' on '${task.tag}': invalid JSON from release assets query.`,
+          `::warning:: Skipping deletion of '${task.name}' on '${task.tag}': live release assets unavailable.`,
         );
         continue;
       }
@@ -1354,6 +1366,12 @@ export function pruneReleaseTags(): void {
       );
       if (res.status === 0) {
         console.log(`✓ [${task.tag}] Deleted ${task.name}`);
+        if (liveAssets) {
+          liveAssetsByTag.set(
+            task.tag,
+            liveAssets.filter((a) => a.name !== task.name),
+          );
+        }
       } else {
         console.log(`❌ [${task.tag}] Failed to delete ${task.name}: ${res.stderr?.trim()}`);
       }

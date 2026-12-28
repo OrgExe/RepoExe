@@ -1736,6 +1736,18 @@ export async function prepareSite(
         digest?: string;
       }
       const releaseAssetCache = new Map<string, LiveAssetInfo[]>();
+      interface ReleaseViewEntry {
+        body?: string;
+        assets?: Array<LiveAssetInfo & { state?: string }>;
+        isDraft?: boolean;
+      }
+      const releaseViewCache = new Map<string, ReleaseViewEntry>();
+      const invalidatedReleaseViews = new Set<string>();
+      const invalidateReleaseCaches = (releaseTag: string): void => {
+        releaseAssetCache.delete(releaseTag);
+        releaseViewCache.delete(releaseTag);
+        invalidatedReleaseViews.add(releaseTag);
+      };
       let releaseInventoryPrewarmed = false;
       try {
         let owner = '';
@@ -1772,6 +1784,11 @@ export async function prepareSite(
                   (a) => !('state' in a) || a.state === 'uploaded',
                 );
             releaseAssetCache.set(tag, uploaded);
+            releaseViewCache.set(tag, {
+              body: typeof rel.body === 'string' ? rel.body : undefined,
+              assets: (rel.assets || []) as Array<LiveAssetInfo & { state?: string }>,
+              isDraft: Boolean(rel.draft),
+            });
           }
           releaseInventoryPrewarmed = true;
         }
@@ -2278,13 +2295,14 @@ export async function prepareSite(
               continue;
             }
 
-            const viewRes = spawnSync(
-              'gh',
-              ['release', 'view', tag, '--json', 'body,assets,isDraft'],
-              {
-                encoding: 'utf-8',
-              },
-            );
+            const cachedView = releaseViewCache.get(tag);
+            const viewRes = cachedView
+              ? { status: 0, stdout: JSON.stringify(cachedView), stderr: '' }
+              : releaseInventoryPrewarmed && !invalidatedReleaseViews.has(tag)
+                ? { status: 1, stdout: '', stderr: 'release not found (prewarmed inventory)' }
+                : spawnSync('gh', ['release', 'view', tag, '--json', 'body,assets,isDraft'], {
+                    encoding: 'utf-8',
+                  });
             const ownedPackages = new Set<string>([pkgName, ...subpkgNames]);
             const existingAssets: Array<{ name: string; size: number; digest?: string }> = [];
             let shouldUpdateNotes = true;
@@ -2827,7 +2845,7 @@ export async function prepareSite(
               if (res.status === 0) {
                 anyPublishedInPass = true;
                 console.log(`✓ Successfully published GitHub release tag: ${tag}`);
-                releaseAssetCache.delete(tag);
+                invalidateReleaseCaches(tag);
                 for (const f of round1) {
                   addConfirmedDeb(basename(f), f);
                 }
@@ -2858,7 +2876,7 @@ export async function prepareSite(
                     },
                   );
                   if (roundRes.status === 0) {
-                    releaseAssetCache.delete(tag);
+                    invalidateReleaseCaches(tag);
                     for (const f of round) {
                       addConfirmedDeb(basename(f), f);
                     }
@@ -3001,7 +3019,7 @@ export async function prepareSite(
                     },
                   );
                   if (resRound.status === 0) {
-                    releaseAssetCache.delete(tag);
+                    invalidateReleaseCaches(tag);
                     if (!isDraftRelease) {
                       for (const f of round) {
                         addConfirmedDeb(basename(f), f);
@@ -3018,7 +3036,7 @@ export async function prepareSite(
                       `::warning:: Failed to upload release assets round for ${tag}: ${resRound.stderr?.trim()}`,
                     );
                     if (backedUpAssets.size > 0) {
-                      releaseAssetCache.delete(tag);
+                      invalidateReleaseCaches(tag);
                       const currentLive = getReleaseAssets(tag);
                       for (const [debName, bFile] of backedUpAssets.entries()) {
                         if (!currentLive.some((a) => a.name === debName)) {
@@ -3034,7 +3052,7 @@ export async function prepareSite(
                           );
                           let restored = false;
                           if (restoreRes.status === 0) {
-                            releaseAssetCache.delete(tag);
+                            invalidateReleaseCaches(tag);
                             const afterRestore = getReleaseAssets(tag);
                             restored = afterRestore.some((a) => a.name === debName);
                           }
@@ -3050,7 +3068,7 @@ export async function prepareSite(
                     for (const f of filesToUpload) {
                       globalEligibleArtifacts.delete(f);
                     }
-                    releaseAssetCache.delete(tag);
+                    invalidateReleaseCaches(tag);
                     const liveAssets = getReleaseAssets(tag);
                     for (const f of filesToUpload) {
                       const debName = basename(f);

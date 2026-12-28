@@ -1296,3 +1296,88 @@ test('fetchSingleDep reuses SHA256-verified Termux .deb from REPOEXE_DEB_CACHE a
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('fetchSingleDep reuses SHA256-verified RepoExe release .deb from REPOEXE_DEB_CACHE across destdirs', async (): Promise<void> => {
+  const { createHash } = await import('node:crypto');
+  const tmpDir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'test-repoexe-deb-cache-'));
+  const cacheDir = join(tmpDir, 'deb-cache');
+  const dest1 = join(tmpDir, 'dest1');
+  const dest2 = join(tmpDir, 'dest2');
+  const localDir = join(tmpDir, 'local');
+  const oldCacheEnv = process.env.REPOEXE_DEB_CACHE;
+  const oldTmpDir = process.env.TMPDIR;
+  const oldPrefix = process.env.PREFIX;
+  let debDownloads = 0;
+  let fetchSpy: { mockRestore: () => void } | undefined;
+
+  try {
+    process.env.REPOEXE_DEB_CACHE = cacheDir;
+    process.env.TMPDIR = join(tmpDir, 'tmp');
+    process.env.PREFIX = join(tmpDir, 'prefix');
+    mkdirSync(process.env.TMPDIR, { recursive: true });
+    mkdirSync(process.env.PREFIX, { recursive: true });
+
+    const sampleDebPath = createTestDebFile(localDir, 'repoexe-cached-lib', '2.0.0', 'aarch64', {
+      payloadRelPath: 'lib/librepoexe-cached.so',
+    });
+    const debBuf = readFileSync(sampleDebPath);
+    const sha256 = createHash('sha256').update(debBuf).digest('hex');
+    const debName = 'repoexe-cached-lib_2.0.0_aarch64.deb';
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (
+      url: string | URL | Request,
+    ): Promise<Response> => {
+      const u = String(url);
+      if (u.endsWith('/releases/tags/repoexe-cached-lib')) {
+        return new Response(
+          JSON.stringify({
+            draft: false,
+            assets: [
+              {
+                name: debName,
+                url: `https://api.github.com/repos/OrgExe/RepoExe/releases/assets/12345`,
+                browser_download_url: `https://github.com/OrgExe/RepoExe/releases/download/repoexe-cached-lib/${debName}`,
+                size: debBuf.length,
+                digest: `sha256:${sha256}`,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u.endsWith(`/releases/assets/12345`) || u.endsWith(debName)) {
+        debDownloads++;
+        return new Response(debBuf, { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    }) as unknown as typeof fetch);
+
+    clearPkgIndices();
+    const ok1 = await fetchSingleDep('repoexe-cached-lib', dest1, new Set(), 'aarch64');
+    const ok2 = await fetchSingleDep('repoexe-cached-lib', dest2, new Set(), 'aarch64');
+    expect(ok1).toBeTrue();
+    expect(ok2).toBeTrue();
+    expect(debDownloads).toBe(1);
+    expect(existsSync(join(dest1, debName))).toBeTrue();
+    expect(existsSync(join(dest2, debName))).toBeTrue();
+  } finally {
+    fetchSpy?.mockRestore();
+    clearPkgIndices();
+    if (oldCacheEnv !== undefined) {
+      process.env.REPOEXE_DEB_CACHE = oldCacheEnv;
+    } else {
+      delete process.env.REPOEXE_DEB_CACHE;
+    }
+    if (oldTmpDir !== undefined) {
+      process.env.TMPDIR = oldTmpDir;
+    } else {
+      delete process.env.TMPDIR;
+    }
+    if (oldPrefix !== undefined) {
+      process.env.PREFIX = oldPrefix;
+    } else {
+      delete process.env.PREFIX;
+    }
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

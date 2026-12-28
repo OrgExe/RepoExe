@@ -773,6 +773,7 @@ jobs:
             exit 0
           fi
           docker run --rm \
+            --env PATH="/data/data/com.termux/files/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
             --volume "${{ github.workspace }}/output_validated:/pkgs:ro" \
             "$PACMAN_TESTER" \
             sh -ec '

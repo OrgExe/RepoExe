@@ -15,7 +15,7 @@
 
 ## 📦 Release & Publication Commands (Destructive)
 
-- **Prune Remote Assets:** `bun run prune` deletes orphaned GitHub Releases/tags and superseded `.deb` assets with no dry-run mode (and runs as publication outside CI). Only run it **after** `bun scripts/cli/index_gen.ts --publish-apt` succeeds so published APT `Packages` metadata never references deleted files.
+- **Prune Remote Assets:** `bun run prune` deletes orphaned GitHub Releases/tags and superseded `.deb` assets. Outside CI (`CI`/`GITHUB_ACTIONS` unset), it defaults to dry-run unless `--force` is passed (and `--dry-run` forces dry-run anywhere). Only run it with `--force` **after** `bun scripts/cli/index_gen.ts --publish-apt` succeeds so published APT `Packages` metadata never references deleted files.
 
 ## 🏗️ Architectural Constraints
 

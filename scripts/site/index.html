@@ -30,6 +30,7 @@
             <h1 class="hero-heading">>_ RepoExe</h1>
             <div class="hero-badges">
               <span class="term-pill"><span class="pill-dot"></span>APT (.deb)</span>
+              <span class="term-pill">Pacman</span>
               <span class="term-pill">Bionic libc</span>
               <span class="term-pill">Signed</span>
               <button
@@ -70,8 +71,12 @@
             </button>
           </div>
           <div class="install-hint">
-            <span class="hint-bullet" aria-hidden="true">↳</span> Configures
-            <span class="term-hl">repoexe.sources</span> (Deb822) with embedded PGP verification.
+            <span class="hint-bullet" aria-hidden="true">↳</span> Auto-detects APT (<span
+              class="term-hl"
+              >repoexe.sources</span
+            >
+            Deb822) or Pacman (<span class="term-hl">repoexe.conf</span>). Install
+            <span class="term-hl">repoexe-gui</span> for GUI packages.
           </div>
         </div>
       </section>

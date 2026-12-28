@@ -5,7 +5,49 @@ PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 REPO_URL="https://orgexe.github.io/RepoExe"
 SOURCES_DIR="$PREFIX/etc/apt/sources.list.d"
 SOURCES_FILE="$SOURCES_DIR/repoexe.sources"
+PACMAN_CONF_DIR="$PREFIX/etc/pacman.d"
+PACMAN_CONF_FILE="$PACMAN_CONF_DIR/repoexe.conf"
+PACMAN_MAIN_CONF="$PREFIX/etc/pacman.conf"
 REPOEXE_VERSION="$(dpkg-query -W -f='${Version}' repoexe 2>/dev/null || echo "1.0.0")"
+
+detect_pkg_manager() {
+  if [ "${TERMUX_APP_PACKAGE_MANAGER:-}" = "pacman" ]; then
+    printf 'pacman'
+  elif [ "${TERMUX_APP_PACKAGE_MANAGER:-}" = "apt" ]; then
+    printf 'apt'
+  elif command -v pacman >/dev/null 2>&1 && ! command -v apt-get >/dev/null 2>&1; then
+    printf 'pacman'
+  else
+    printf 'apt'
+  fi
+}
+
+write_pacman_conf() {
+  local comps="${1:-${REPOEXE_COMPONENTS:-main gui}}"
+  local c
+  mkdir -p "$PACMAN_CONF_DIR"
+  : > "$PACMAN_CONF_FILE"
+  for c in $comps; do
+    c="${c#apt-}"
+    c="${c#pacman-}"
+    c="${c%/}"
+    [ -n "$c" ] || continue
+    cat << PEOF >> "$PACMAN_CONF_FILE"
+[pacman-${c}]
+Server = https://github.com/OrgExe/RepoExe/releases/download/\$repo
+SigLevel = Optional TrustAll
+
+PEOF
+  done
+  if [ -f "$PACMAN_MAIN_CONF" ] && ! grep -qF "Include = $PACMAN_CONF_FILE" "$PACMAN_MAIN_CONF" 2>/dev/null; then
+    printf '\nInclude = %s\n' "$PACMAN_CONF_FILE" >> "$PACMAN_MAIN_CONF"
+  fi
+}
+
+enable_pacman_repo() {
+  write_pacman_conf "${1:-${REPOEXE_COMPONENTS:-main gui}}"
+  printf "${GREEN}✓ RepoExe Pacman repository enabled (%s).${RESET}\n" "$PACMAN_CONF_FILE"
+}
 
 # Terminal Colors
 if [ -t 1 ]; then
@@ -294,24 +336,37 @@ case "$1" in
     show_help
     ;;
   "")
-    enable_repo
-    printf "\n${BOLD}Synchronizing APT package indexes...${RESET}\n"
-    if command -v apt-get >/dev/null 2>&1; then
-      apt-get update -o Acquire::Retries=3 -qq || apt-get update || true
-      printf "\n${BOLD}Installing RepoExe CLI helper...${RESET}\n"
-      if ! apt-get install -y -o Acquire::Retries=3 repoexe; then
-        printf "${RED}Error: Failed to install 'repoexe' package.${RESET}\n" >&2
+    PKG_MGR="$(detect_pkg_manager)"
+    if [ "$PKG_MGR" = "pacman" ]; then
+      enable_pacman_repo
+      printf "\n${BOLD}Synchronizing Pacman package databases...${RESET}\n"
+      if ! pacman -Sy --noconfirm; then
+        printf "${RED}Error: Failed to synchronize Pacman databases.${RESET}\n" >&2
         exit 1
       fi
-    elif command -v pkg >/dev/null 2>&1; then
-      pkg update -y || true
-      if ! pkg install -y repoexe; then
-        printf "${RED}Error: Failed to install 'repoexe' package via pkg.${RESET}\n" >&2
-        exit 1
+      printf "\n${GREEN}✓ RepoExe Pacman repository configuration complete!${RESET}\n"
+      printf "Install packages using: '${CYAN}pacman -S <pkg>${RESET}'\n"
+    else
+      enable_repo
+      printf "\n${BOLD}Synchronizing APT package indexes...${RESET}\n"
+      if command -v apt-get >/dev/null 2>&1; then
+        apt-get update -o Acquire::Retries=3 -qq || apt-get update || true
+        printf "\n${BOLD}Installing RepoExe repository config...${RESET}\n"
+        if ! apt-get install -y -o Acquire::Retries=3 repoexe; then
+          printf "${RED}Error: Failed to install 'repoexe' package.${RESET}\n" >&2
+          exit 1
+        fi
+      elif command -v pkg >/dev/null 2>&1; then
+        pkg update -y || true
+        if ! pkg install -y repoexe; then
+          printf "${RED}Error: Failed to install 'repoexe' package via pkg.${RESET}\n" >&2
+          exit 1
+        fi
       fi
+      printf "\n${GREEN}✓ RepoExe repository configuration complete!${RESET}\n"
+      printf "Install packages using: '${CYAN}pkg install <pkg>${RESET}'\n"
+      printf "Enable GUI packages with: '${CYAN}pkg install repoexe-gui${RESET}'\n"
     fi
-    printf "\n${GREEN}✓ RepoExe repository configuration complete!${RESET}\n"
-    printf "Install packages using: '${CYAN}pkg install <pkg>${RESET}'\n"
     ;;
   *)
     printf "${RED}Error: Unknown command '$1'. Run 'repoexe --help' for usage.${RESET}\n"

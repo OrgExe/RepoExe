@@ -5,18 +5,13 @@ export const REPOEXE_VERSION = '1.0.0';
 export default defineRecipe({
   name: 'repoexe',
   version: REPOEXE_VERSION,
-  revision: 6,
+  revision: 7,
   arch: 'all',
   section: 'utils',
   interface: 'cli',
-  tags: [
-    'role::program',
-    'admin::package-management',
-    'works-with::software:package',
-    'implemented-in::sh',
-  ],
+  tags: ['role::metapackage', 'admin::package-management', 'works-with::software:package'],
   description:
-    'Central RepoExe package repository management CLI\n Manages Deb822 APT sources, GPG verification, and CLI/GUI component selection.',
+    'RepoExe APT package repository configuration (main)\n Configures Deb822 sources for the main RepoExe APT suite (apt-main/) with inline PGP verification. Install repoexe-gui to enable GUI packages.',
   license: 'MIT',
   homepage: 'https://github.com/OrgExe/RepoExe',
   maintainer: '@SjnExe',
@@ -27,17 +22,10 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
-    install: `mkdir -p "\${DESTDIR}\${PREFIX}/bin"
-mkdir -p "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d"
-mkdir -p "\${DESTDIR}\${PREFIX}/share/bash-completion/completions"
-mkdir -p "\${DESTDIR}\${PREFIX}/share/zsh/site-functions"
-mkdir -p "\${DESTDIR}\${PREFIX}/share/fish/vendor_completions.d"
+    install: `mkdir -p "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d"
 
 RECIPE_DIR="\${RECIPE_DIR:-pkg/repoexe}"
 REPO_ROOT="$(cd "\${RECIPE_DIR}/../.." 2>/dev/null && pwd || echo ".")"
-
-cp "\${RECIPE_DIR}/install" "\${DESTDIR}\${PREFIX}/bin/repoexe"
-chmod +x "\${DESTDIR}\${PREFIX}/bin/repoexe"
 
 GPG_KEY=""
 if [ -f "\${REPO_ROOT}/scripts/repoexe.gpg" ]; then
@@ -51,20 +39,15 @@ fi
 cat << 'EOF' > "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
 Types: deb
 URIs: https://github.com/OrgExe/RepoExe/releases/download/
-Suites: apt-main/ apt-gui/
+Suites: apt-main/
 Signed-By:
 EOF
 if [ -n "$GPG_KEY" ] && [ -f "$GPG_KEY" ]; then
   sed 's/^[[:space:]]*$/./; s/^/ /' "$GPG_KEY" >> "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
 fi
-
-if [ -d "\${RECIPE_DIR}/completions" ]; then
-  cp "\${RECIPE_DIR}/completions/repoexe.bash" "\${DESTDIR}\${PREFIX}/share/bash-completion/completions/repoexe"
-  cp "\${RECIPE_DIR}/completions/repoexe.zsh" "\${DESTDIR}\${PREFIX}/share/zsh/site-functions/_repoexe"
-  cp "\${RECIPE_DIR}/completions/repoexe.fish" "\${DESTDIR}\${PREFIX}/share/fish/vendor_completions.d/repoexe.fish"
-fi
 `,
-    test: `repoexe --version
+    test: `grep -q "^Suites: apt-main/$" "\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
+grep -q "^Signed-By:$" "\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
 `,
   },
 });

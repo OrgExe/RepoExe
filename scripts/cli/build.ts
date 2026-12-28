@@ -2643,13 +2643,13 @@ async function main(): Promise<void> {
           `  -s, --skip-deps      Skip downloading and resolving build dependencies\n` +
           `  -c, --continue       Continue build reusing existing source directory\n` +
           `  -C, --clean          Clean build destination directory before starting\n` +
-          `  --format <formats>   Filter formats (apt)\n` +
+          `  --format <formats>   Filter formats (apt, pacman)\n` +
           `  -q, --quiet          Quiet output mode`,
       );
       process.exit(1);
     }
 
-    const VALID_FORMATS = new Set(['apt']);
+    const VALID_FORMATS = new Set(['apt', 'pacman']);
     const VALID_ARCHES = new Set([
       'aarch64',
       'arm',
@@ -2684,7 +2684,9 @@ async function main(): Promise<void> {
         .map((f: string) => f.trim().toLowerCase())
         .filter(Boolean);
       if (candidates.length === 0 || candidates.some((f) => !VALID_FORMATS.has(f))) {
-        console.error(`Error: Invalid format override '${formatOverride}'. Supported format: apt.`);
+        console.error(
+          `Error: Invalid format override '${formatOverride}'. Supported formats: apt, pacman.`,
+        );
         process.exit(1);
       }
       parsedFormats = candidates;

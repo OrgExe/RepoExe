@@ -204,6 +204,11 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
       { name: 'withheld-app-doc_2.0.0_all.deb' },
     ];
 
+    let pacmanReleaseAssets: Array<{ name: string }> = [
+      { name: 'withheld-app-2.0.0-1-aarch64.pkg.tar.zst' },
+      { name: 'withheld-app-2.0.0-1-armv7h.pkg.tar.zst' },
+    ];
+
     const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
       (async (): Promise<Response> =>
         new Response(
@@ -212,6 +217,11 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
               tag_name: 'withheld-app',
               body: releaseBody,
               assets: releaseAssets,
+            },
+            {
+              tag_name: 'pacman-main',
+              body: '',
+              assets: pacmanReleaseAssets,
             },
           ]),
           { status: 200 },
@@ -222,6 +232,13 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
       // 1. Complete archives and partial: false -> not missing
       let missing = await getMissingReleasePackages(dag, 'owner/repo');
       expect(missing).not.toContain('withheld-app');
+
+      // 1b. Missing pacman archive -> missing
+      const savedPacmanAssets = pacmanReleaseAssets;
+      pacmanReleaseAssets = [{ name: 'withheld-app-2.0.0-1-aarch64.pkg.tar.zst' }];
+      missing = await getMissingReleasePackages(dag, 'owner/repo');
+      expect(missing).toContain('withheld-app');
+      pacmanReleaseAssets = savedPacmanAssets;
 
       // 2. Complete archives but partial: true -> missing
       releaseBody = JSON.stringify({ partial: true, state_hash: 'hash' });

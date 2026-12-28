@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  findPacmanRepoDrift,
   findRepoDrift,
+  formatCombinedDriftMarkdown,
   formatDriftMarkdown,
   getExpectedArchitectures,
   parsePackagesIndex,
   parsePackagesIndexByArch,
+  parsePacmanDbArchiveByArch,
+  parsePacmanDesc,
   parseReleaseComponents,
   resolveAptBaseUrl,
 } from '../cli/repo_sync_check.ts';
@@ -126,5 +130,60 @@ Components: gui main
         delete process.env.REPOEXE_APT_URL;
       }
     }
+  });
+
+  test('parsePacmanDesc and parsePacmanDbArchiveByArch extract desc entries by arch', () => {
+    const desc = ['%NAME%', 'repoexe', '', '%VERSION%', '1.0.0-8', '', '%ARCH%', 'any', ''].join(
+      '\n',
+    );
+    expect(parsePacmanDesc(desc)).toEqual({
+      name: 'repoexe',
+      version: '1.0.0-8',
+      arch: 'any',
+    });
+
+    const data = new TextEncoder().encode(desc);
+    const padSize = Math.ceil(data.length / 512) * 512;
+    const tar = new Uint8Array(512 + padSize + 1024);
+    const nameBytes = new TextEncoder().encode('repoexe-1.0.0-8/desc');
+    tar.set(nameBytes, 0);
+    const sizeOctal = data.length.toString(8).padStart(11, '0') + '\0';
+    tar.set(new TextEncoder().encode(sizeOctal), 124);
+    tar.set(data, 512);
+
+    const gz = Bun.gzipSync(tar);
+    const byArch = parsePacmanDbArchiveByArch(gz);
+    expect(byArch.aarch64.get('repoexe')).toBe('1.0.0-8');
+    expect(byArch.arm.get('repoexe')).toBe('1.0.0-8');
+    expect(byArch.i686.get('repoexe')).toBe('1.0.0-8');
+    expect(byArch.x86_64.get('repoexe')).toBe('1.0.0-8');
+  });
+
+  test('findPacmanRepoDrift compares formatted Pacman versions and formats combined markdown', () => {
+    const recipes = [
+      { name: 'repoexe', version: '1.0.0', revision: 7, arch: 'all', formats: ['apt'] },
+      { name: 'tool', version: '2.0.0', revision: 0, arches: ['aarch64'], formats: ['apt'] },
+    ];
+    const published = {
+      aarch64: new Map([['repoexe', '1.0.0-8']]),
+      arm: new Map([['repoexe', '1.0.0-8']]),
+      i686: new Map([['repoexe', '1.0.0-8']]),
+      x86_64: new Map([['repoexe', '1.0.0-8']]),
+    };
+
+    const pacDrift = findPacmanRepoDrift(recipes, published);
+    expect(pacDrift).toEqual([
+      {
+        name: 'tool',
+        arch: 'aarch64',
+        expectedVersion: '2.0.0-1',
+        publishedVersion: null,
+        status: 'missing',
+      },
+    ]);
+    const combined = formatCombinedDriftMarkdown([], pacDrift);
+    expect(combined).toContain('### Pacman');
+    expect(combined).toContain('`tool`');
+    expect(combined).not.toContain('### APT');
   });
 });

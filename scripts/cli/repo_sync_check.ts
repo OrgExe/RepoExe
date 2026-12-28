@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { formatPacmanVersion, mapArchToPacman } from '../builders/pacman.ts';
 import { normalizeArch } from '../core/dependencies.ts';
 import { parseRecipe } from '../core/parser.ts';
 import type { PackageRecipe } from '../core/types.ts';
@@ -127,9 +128,9 @@ export function findRepoDrift(
 }
 
 /** Formats drift items as a grouped Markdown summary table for GitHub issues and logs. */
-export function formatDriftMarkdown(drift: RepoDriftItem[]): string {
+export function formatDriftMarkdown(drift: RepoDriftItem[], label = 'APT'): string {
   if (drift.length === 0) {
-    return 'All recipes are in sync with the live APT repository.';
+    return `All recipes are in sync with the live ${label} repository.`;
   }
   const byPackage = new Map<string, RepoDriftItem[]>();
   for (const item of drift) {
@@ -148,6 +149,200 @@ export function formatDriftMarkdown(drift: RepoDriftItem[]): string {
     lines.push(`| \`${pkgName}\` | \`${expected}\` | ${states} |`);
   }
   return lines.join('\n');
+}
+
+/** Parses a Pacman ALPM `desc` file into package name, version, and architecture. */
+export function parsePacmanDesc(
+  content: string,
+): { name: string; version: string; arch: string } | null {
+  let section = '';
+  let name = '';
+  let version = '';
+  let arch = '';
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) {
+      section = '';
+      continue;
+    }
+    if (line.startsWith('%') && line.endsWith('%')) {
+      section = line;
+      continue;
+    }
+    if (section === '%NAME%') {
+      name = line;
+    } else if (section === '%VERSION%') {
+      version = line;
+    } else if (section === '%ARCH%') {
+      arch = line;
+    }
+  }
+  if (!name || !version) {
+    return null;
+  }
+  return { name, version, arch: arch || 'any' };
+}
+
+/**
+ * Extracts `desc` entries from a gzip-compressed Pacman `.db` tar archive without requiring
+ * external `bsdtar`/`tar` binaries.
+ */
+export function parsePacmanDbArchiveByArch(
+  gzipBytes: Uint8Array<ArrayBuffer>,
+  arches: readonly string[] = TARGET_ARCHES,
+): Record<string, Map<string, string>> {
+  const byArch: Record<string, Map<string, string>> = {};
+  for (const arch of arches) {
+    byArch[arch] = new Map<string, string>();
+  }
+  if (gzipBytes.length === 0) {
+    return byArch;
+  }
+  const tar = Bun.gunzipSync(gzipBytes);
+  const decoder = new TextDecoder();
+  let offset = 0;
+
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512);
+    let allZero = true;
+    for (let i = 0; i < 512; i++) {
+      if (header[i] !== 0) {
+        allZero = false;
+        break;
+      }
+    }
+    if (allZero) {
+      break;
+    }
+    const nameEnd = header.indexOf(0, 0);
+    const entryName = decoder.decode(
+      header.subarray(0, nameEnd === -1 || nameEnd > 100 ? 100 : nameEnd),
+    );
+    const sizeStr = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
+    const size = sizeStr ? Number.parseInt(sizeStr, 8) : 0;
+    const dataStart = offset + 512;
+    const dataEnd = dataStart + size;
+    if (
+      Number.isFinite(size) &&
+      size >= 0 &&
+      dataEnd <= tar.length &&
+      entryName.endsWith('/desc')
+    ) {
+      const desc = parsePacmanDesc(decoder.decode(tar.subarray(dataStart, dataEnd)));
+      if (desc) {
+        const targetArches =
+          desc.arch === 'any'
+            ? arches
+            : arches.filter(
+                (a) =>
+                  mapArchToPacman(a) === desc.arch || normalizeArch(a) === normalizeArch(desc.arch),
+              );
+        for (const arch of targetArches) {
+          const targetMap = byArch[arch];
+          const existing = targetMap.get(desc.name);
+          if (!existing || compareDebianVersions(desc.version, existing) > 0) {
+            targetMap.set(desc.name, desc.version);
+          }
+        }
+      }
+    }
+    offset = dataStart + Math.ceil((Number.isFinite(size) && size > 0 ? size : 0) / 512) * 512;
+  }
+  return byArch;
+}
+
+/** Fetches live Pacman `.db` indexes per architecture (missing suite returns empty maps). */
+export async function fetchLivePacmanPackagesByArch(
+  baseUrl: string,
+  components: readonly string[] = DEFAULT_COMPONENTS,
+  arches: readonly string[] = TARGET_ARCHES,
+): Promise<Record<string, Map<string, string>>> {
+  const byArch: Record<string, Map<string, string>> = {};
+  for (const arch of arches) {
+    byArch[arch] = new Map<string, string>();
+  }
+
+  await Promise.all(
+    components.map(async (component) => {
+      const url = `${baseUrl}/pacman-${component}/pacman-${component}.db`;
+      const res = await fetch(url);
+      if (res.status === 404) {
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`Failed to fetch Pacman DB ${url}: HTTP ${res.status}`);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const parsedByArch = parsePacmanDbArchiveByArch(bytes, arches);
+      for (const arch of arches) {
+        const targetMap = byArch[arch];
+        for (const [pkg, ver] of parsedByArch[arch]) {
+          const existing = targetMap.get(pkg);
+          if (!existing || compareDebianVersions(ver, existing) > 0) {
+            targetMap.set(pkg, ver);
+          }
+        }
+      }
+    }),
+  );
+  return byArch;
+}
+
+/** Compares local recipes against live published Pacman `.db` indexes per architecture. */
+export function findPacmanRepoDrift(
+  recipes: Array<
+    Pick<PackageRecipe, 'name' | 'version'> &
+      Partial<Pick<PackageRecipe, 'revision' | 'epoch' | 'arch' | 'arches' | 'formats'>>
+  >,
+  publishedByArch: Record<string, Map<string, string>>,
+): RepoDriftItem[] {
+  const drift: RepoDriftItem[] = [];
+  for (const recipe of recipes) {
+    const fmts = recipe.formats || ['apt'];
+    const emitsPacman = fmts.includes('pacman') || process.env.REPOEXE_EMIT_PACMAN !== '0';
+    if (!emitsPacman) {
+      continue;
+    }
+    const expectedVersion = formatPacmanVersion(recipe).fullVersion;
+    for (const arch of getExpectedArchitectures(recipe)) {
+      const publishedVersion = publishedByArch[arch]?.get(recipe.name) ?? null;
+      if (!publishedVersion) {
+        drift.push({
+          name: recipe.name,
+          arch,
+          expectedVersion,
+          publishedVersion: null,
+          status: 'missing',
+        });
+      } else if (compareDebianVersions(publishedVersion, expectedVersion) < 0) {
+        drift.push({
+          name: recipe.name,
+          arch,
+          expectedVersion,
+          publishedVersion,
+          status: 'outdated',
+        });
+      }
+    }
+  }
+  return drift.sort((a, b) => a.name.localeCompare(b.name) || a.arch.localeCompare(b.arch));
+}
+
+export function formatCombinedDriftMarkdown(
+  aptDrift: RepoDriftItem[],
+  pacmanDrift: RepoDriftItem[],
+): string {
+  if (aptDrift.length === 0 && pacmanDrift.length === 0) {
+    return 'All recipes are in sync with the live APT and Pacman repositories.';
+  }
+  const sections: string[] = [];
+  if (aptDrift.length > 0) {
+    sections.push(`### APT\n\n${formatDriftMarkdown(aptDrift, 'APT')}`);
+  }
+  if (pacmanDrift.length > 0) {
+    sections.push(`### Pacman\n\n${formatDriftMarkdown(pacmanDrift, 'Pacman')}`);
+  }
+  return sections.join('\n\n');
 }
 
 export function loadAllRecipes(pkgRoot = resolve('pkg')): PackageRecipe[] {
@@ -251,24 +446,33 @@ if (import.meta.main) {
         : resolveAptBaseUrl();
 
     const recipes = loadAllRecipes();
-    const publishedByArch = await fetchLivePackagesByArch(baseUrl);
-    const drift = findRepoDrift(recipes, publishedByArch);
+    const [publishedAptByArch, publishedPacmanByArch] = await Promise.all([
+      fetchLivePackagesByArch(baseUrl),
+      fetchLivePacmanPackagesByArch(baseUrl),
+    ]);
+    const drift = findRepoDrift(recipes, publishedAptByArch);
+    const pacmanDrift = findPacmanRepoDrift(recipes, publishedPacmanByArch);
+    const totalDrift = drift.length + pacmanDrift.length;
 
     if (jsonFlag) {
-      console.log(JSON.stringify({ baseUrl, totalRecipes: recipes.length, drift }, null, 2));
+      console.log(
+        JSON.stringify({ baseUrl, totalRecipes: recipes.length, drift, pacmanDrift }, null, 2),
+      );
     } else if (markdownFlag) {
-      console.log(formatDriftMarkdown(drift));
-    } else if (drift.length === 0) {
-      console.log(`✓ All ${recipes.length} recipes are synced with ${baseUrl}`);
+      console.log(formatCombinedDriftMarkdown(drift, pacmanDrift));
+    } else if (totalDrift === 0) {
+      console.log(`✓ All ${recipes.length} recipes are synced with APT and Pacman at ${baseUrl}`);
     } else {
-      console.error(`✗ Found ${drift.length} out-of-sync package entries against ${baseUrl}:`);
-      console.error(formatDriftMarkdown(drift));
+      console.error(
+        `✗ Found ${totalDrift} out-of-sync package entries (APT: ${drift.length}, Pacman: ${pacmanDrift.length}) against ${baseUrl}:`,
+      );
+      console.error(formatCombinedDriftMarkdown(drift, pacmanDrift));
     }
 
-    process.exit(drift.length > 0 ? 1 : 0);
+    process.exit(totalDrift > 0 ? 1 : 0);
   } catch (err) {
     console.error(
-      `Error checking APT repository sync: ${err instanceof Error ? err.message : String(err)}`,
+      `Error checking repository sync: ${err instanceof Error ? err.message : String(err)}`,
     );
     process.exit(2);
   }

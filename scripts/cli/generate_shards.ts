@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { ARCH_MAP } from '../builders/debian.ts';
+import { formatPacmanVersion, mapArchToPacman } from '../builders/pacman.ts';
 import {
   extractAllPackageNames,
   normalizeArch,
@@ -51,6 +52,17 @@ export function getGitDiffFiles(repoRoot: string): Set<string> {
   return new Set();
 }
 
+export function recipeMatchesFormat(recipe: PackageRecipe, targetFmt: string): boolean {
+  const fmts = recipe.formats || ['apt'];
+  if (fmts.includes(targetFmt)) {
+    return true;
+  }
+  if (targetFmt === 'pacman' && process.env.REPOEXE_EMIT_PACMAN !== '0') {
+    return true;
+  }
+  return false;
+}
+
 export function getChangedPackages(repoRoot: string, dag?: DependencyGraph): Set<string> {
   const files = getGitDiffFiles(repoRoot);
   const changed = new Set<string>();
@@ -65,6 +77,8 @@ export function getChangedPackages(repoRoot: string, dag?: DependencyGraph): Set
   if (dag) {
     const builderFormatMap: Record<string, string> = {
       'debian.ts': 'apt',
+      'pacman.ts': 'pacman',
+      'pacman_repo.ts': 'pacman',
     };
 
     for (const f of files) {
@@ -73,7 +87,7 @@ export function getChangedPackages(repoRoot: string, dag?: DependencyGraph): Set
         const targetFmt = builderFormatMap[parts[2]];
         if (targetFmt) {
           for (const [pkgName, recipe] of Object.entries(dag.recipes)) {
-            if (recipe.formats.includes(targetFmt)) {
+            if (recipeMatchesFormat(recipe, targetFmt)) {
               changed.add(pkgName);
             }
           }
@@ -118,7 +132,7 @@ export function parseTargetTokens(
     if (targetPart.startsWith('type:') || targetPart.startsWith('format:')) {
       const targetFmt = targetPart.split(':')[1];
       for (const [p, r] of Object.entries(dag.recipes)) {
-        if (r.formats.includes(targetFmt)) {
+        if (recipeMatchesFormat(r, targetFmt)) {
           matchedPkgs.add(p);
         }
       }
@@ -660,6 +674,7 @@ export async function getMissingReleasePackages(
 
   try {
     const releaseDebMap = new Map<string, Set<string>>();
+    const pacmanAssets = new Set<string>();
     const partialReleases = new Set<string>();
     let page = 1;
     let hasMore = true;
@@ -698,12 +713,13 @@ export async function getMissingReleasePackages(
         const debSet = releaseDebMap.get(tag) || new Set<string>();
         if (Array.isArray(rel.assets)) {
           for (const a of rel.assets) {
-            if (
-              typeof a?.name === 'string' &&
-              a.name.endsWith('.deb') &&
-              (!a.state || a.state === 'uploaded')
-            ) {
+            if (typeof a?.name !== 'string' || (a.state && a.state !== 'uploaded')) {
+              continue;
+            }
+            if (a.name.endsWith('.deb')) {
               debSet.add(a.name);
+            } else if (tag.startsWith('pacman-') && a.name.endsWith('.pkg.tar.zst')) {
+              pacmanAssets.add(a.name);
             }
           }
         }
@@ -803,6 +819,18 @@ export async function getMissingReleasePackages(
       if (isMissingParentArch) {
         missing.push(pkgName);
         continue;
+      }
+
+      if (recipeMatchesFormat(recipe, 'pacman')) {
+        const expectedPacmanVer = formatPacmanVersion(recipe).fullVersion;
+        const isMissingPacmanArch = requiredArches.some((reqArch) => {
+          const pacArch = mapArchToPacman(reqArch);
+          return !pacmanAssets.has(`${pkgName}-${expectedPacmanVer}-${pacArch}.pkg.tar.zst`);
+        });
+        if (isMissingPacmanArch) {
+          missing.push(pkgName);
+          continue;
+        }
       }
 
       // Check each declared child archive for its required arch (for 'all' children, check only designated producer)

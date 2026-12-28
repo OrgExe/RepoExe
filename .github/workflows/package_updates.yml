@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   check-updates:
+    if: github.repository == 'OrgExe/RepoExe'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository

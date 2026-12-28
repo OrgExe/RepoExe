@@ -21,7 +21,7 @@ permissions:
 jobs:
   repo-sync:
     name: Repo Sync
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
+    if: github.repository == 'OrgExe/RepoExe' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository

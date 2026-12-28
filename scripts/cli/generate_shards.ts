@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { ARCH_MAP } from '../builders/debian.ts';
@@ -420,7 +420,7 @@ export async function buildMatrixLayer(
     }
   }
 
-  const remainingSlots = Math.max(lightGroups.size || 1, maxConcurrency - shards.length);
+  const maxSlotsAvailable = Math.max(lightGroups.size || 1, maxConcurrency - shards.length);
   const groupKeys = Array.from(lightGroups.keys());
   const groupTotalDuration = new Map<string, number>();
   let totalLightDuration = 0;
@@ -429,6 +429,24 @@ export async function buildMatrixLayer(
     groupTotalDuration.set(key, dur);
     totalLightDuration += dur;
   }
+
+  // Target-makespan slot capping: match <= 80% of heaviest build (or 15m floor when no heavy
+  // builds exist) using the fewest runner slots needed, cutting startup overhead & API calls.
+  const maxHeavyDurationSec = heavyCandidates.reduce(
+    (max, h) => Math.max(max, h.estimatedDurationSec),
+    0,
+  );
+  const targetShardSec =
+    maxHeavyDurationSec > 0 ? Math.max(900, Math.round(maxHeavyDurationSec * 0.8)) : 900;
+  const minNeededSlots = groupKeys.reduce((sum, key) => {
+    const grpLen = lightGroups.get(key)!.length;
+    const grpDur = groupTotalDuration.get(key) ?? 0;
+    return sum + Math.min(grpLen, Math.max(1, Math.ceil(grpDur / targetShardSec)));
+  }, 0);
+  const remainingSlots = Math.max(
+    lightGroups.size || 1,
+    Math.min(maxSlotsAvailable, minNeededSlots),
+  );
 
   // Allocate available concurrency slots proportionally to each group's estimated build duration
   const groupSlotAlloc = new Map<string, number>();
@@ -740,6 +758,8 @@ export async function getMissingReleasePackages(
     const releaseDebMap = new Map<string, Set<string>>();
     const pacmanAssets = new Set<string>();
     const partialReleases = new Set<string>();
+    const snapshotOutPath = (process.env.RELEASES_SNAPSHOT_OUT || '').trim();
+    const collectedReleases: Array<Record<string, unknown>> = [];
     let page = 1;
     let hasMore = true;
 
@@ -770,6 +790,9 @@ export async function getMissingReleasePackages(
       }>;
       if (!Array.isArray(releases) || releases.length === 0) {
         break;
+      }
+      if (snapshotOutPath) {
+        collectedReleases.push(...(releases as Array<Record<string, unknown>>));
       }
 
       for (const rel of releases) {
@@ -821,6 +844,16 @@ export async function getMissingReleasePackages(
         hasMore = false;
       } else {
         page++;
+      }
+    }
+
+    if (snapshotOutPath) {
+      try {
+        writeFileSync(snapshotOutPath, JSON.stringify(collectedReleases));
+      } catch (err) {
+        console.warn(
+          `::warning:: Failed to write releases snapshot to ${snapshotOutPath}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 

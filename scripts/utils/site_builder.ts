@@ -1,7 +1,20 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const STATIC_SITE_FILES = ['index.html', 'style.css'] as const;
+
+function shortContentHash(filePath: string): string {
+  return createHash('sha256').update(readFileSync(filePath)).digest('hex').slice(0, 8);
+}
 
 /**
  * Builds and copies all static frontend assets and the install script into `siteDir`. Excludes
@@ -31,6 +44,21 @@ export async function buildSiteFrontend(repoRoot: string, siteDir: string): Prom
     if (!buildRes.success) {
       throw new Error(`Bun build failed for app.ts: ${JSON.stringify(buildRes.logs)}`);
     }
+  }
+
+  // Append content-hash query strings so browsers fetch updated JS/CSS immediately after deploy
+  const outIndex = join(sPath, 'index.html');
+  if (existsSync(outIndex)) {
+    let html = readFileSync(outIndex, 'utf-8');
+    const outCss = join(sPath, 'style.css');
+    if (existsSync(outCss)) {
+      html = html.replace('href="style.css"', `href="style.css?v=${shortContentHash(outCss)}"`);
+    }
+    const outJs = join(sPath, 'app.js');
+    if (existsSync(outJs)) {
+      html = html.replace('src="app.js"', `src="app.js?v=${shortContentHash(outJs)}"`);
+    }
+    writeFileSync(outIndex, html, 'utf-8');
   }
 
   // Ensure site/install is always a concrete file (never a symlink)

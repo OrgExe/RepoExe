@@ -39,8 +39,15 @@ export interface PackageItem {
   total_downloads?: number;
 }
 
-export type SortMode = 'name' | 'name-desc' | 'downloads' | 'size';
+export type SortMode = 'name' | 'downloads' | 'size';
+export type SortDir = 'asc' | 'desc';
 export type ViewMode = 'grid' | 'list';
+
+interface DropdownOption {
+  value: string;
+  label: string;
+  count?: number;
+}
 
 interface IndexedPackage {
   pkg: PackageItem;
@@ -50,7 +57,7 @@ interface IndexedPackage {
   iface: string;
   arches: string[];
   tagsLower: string[];
-  minSize: number;
+  avgSize: number | null;
   searchHaystack: string;
 }
 
@@ -61,6 +68,7 @@ interface FilterState {
   section: string;
   tag: string;
   sort: SortMode;
+  sortDir: SortDir;
   view: ViewMode;
 }
 
@@ -78,6 +86,7 @@ const DEFAULT_FILTER_STATE: FilterState = {
   section: 'all',
   tag: 'all',
   sort: 'name',
+  sortDir: 'asc',
   view: 'grid',
 };
 
@@ -157,15 +166,17 @@ export function getPackageArches(pkg: Pick<PackageItem, 'arch' | 'arches' | 'ass
   return Array.from(seen);
 }
 
-function getPackageMinSize(pkg: PackageItem): number {
-  if (!Array.isArray(pkg.assets) || pkg.assets.length === 0) return Number.POSITIVE_INFINITY;
-  let min = Number.POSITIVE_INFINITY;
+export function getPackageAverageSize(pkg: Pick<PackageItem, 'assets'>): number | null {
+  if (!Array.isArray(pkg.assets) || pkg.assets.length === 0) return null;
+  let sum = 0;
+  let count = 0;
   for (const ast of pkg.assets) {
-    if (typeof ast.size === 'number' && ast.size > 0 && ast.size < min) {
-      min = ast.size;
+    if (typeof ast.size === 'number' && ast.size > 0) {
+      sum += ast.size;
+      count += 1;
     }
   }
-  return min;
+  return count > 0 ? sum / count : null;
 }
 
 function buildIndexedPackage(pkg: PackageItem): IndexedPackage {
@@ -199,7 +210,7 @@ function buildIndexedPackage(pkg: PackageItem): IndexedPackage {
     iface,
     arches,
     tagsLower,
-    minSize: getPackageMinSize(pkg),
+    avgSize: getPackageAverageSize(pkg),
     searchHaystack: searchParts.join(' '),
   };
 }
@@ -264,8 +275,16 @@ export function parseFilterHash(hash: string): Partial<FilterState> {
   if (tag) out.tag = tag.toLowerCase();
 
   const sort = params.get('sort');
-  if (sort === 'name' || sort === 'name-desc' || sort === 'downloads' || sort === 'size') {
+  if (sort === 'name-desc') {
+    out.sort = 'name';
+    out.sortDir = 'desc';
+  } else if (sort === 'name' || sort === 'downloads' || sort === 'size') {
     out.sort = sort;
+  }
+
+  const dir = params.get('dir');
+  if (dir === 'asc' || dir === 'desc') {
+    out.sortDir = dir;
   }
 
   const view = params.get('view');
@@ -284,6 +303,7 @@ export function buildFilterHash(s: FilterState): string {
   if (s.section !== 'all') params.set('section', s.section);
   if (s.tag !== 'all') params.set('tag', s.tag);
   if (s.sort !== 'name') params.set('sort', s.sort);
+  if (s.sortDir !== 'asc') params.set('dir', s.sortDir);
   if (s.view !== 'grid') params.set('view', s.view);
   const qs = params.toString();
   return qs ? `#/?${qs}` : '';
@@ -308,6 +328,7 @@ export function filterAndSortPackages(
     section?: string;
     tag?: string;
     sort?: SortMode;
+    sortDir?: SortDir;
   },
 ): PackageItem[] {
   const indexed =
@@ -321,6 +342,8 @@ export function filterAndSortPackages(
   const section = (options.section || 'all').toLowerCase();
   const tag = (options.tag || 'all').toLowerCase();
   const sort = options.sort || 'name';
+  const dir: SortDir = options.sortDir || (sort === 'downloads' ? 'desc' : 'asc');
+  const dirFactor = dir === 'desc' ? -1 : 1;
 
   const filtered = indexed.filter((entry) => {
     if (iface !== 'all' && entry.iface !== iface && entry.iface !== 'both') {
@@ -340,22 +363,22 @@ export function filterAndSortPackages(
   });
 
   const sorted = [...filtered].sort((a, b) => {
-    if (search && (sort === 'name' || sort === 'name-desc')) {
+    if (search && sort === 'name') {
       const scoreDiff = scoreSearchMatch(a, search) - scoreSearchMatch(b, search);
       if (scoreDiff !== 0) return scoreDiff;
     }
     if (sort === 'downloads') {
-      const diff = (b.pkg.total_downloads ?? 0) - (a.pkg.total_downloads ?? 0);
-      return diff !== 0 ? diff : a.lowerName.localeCompare(b.lowerName);
+      const diff = (a.pkg.total_downloads ?? 0) - (b.pkg.total_downloads ?? 0);
+      return diff !== 0 ? diff * dirFactor : a.lowerName.localeCompare(b.lowerName);
     }
     if (sort === 'size') {
-      const diff = a.minSize === b.minSize ? 0 : a.minSize - b.minSize;
-      return diff !== 0 ? diff : a.lowerName.localeCompare(b.lowerName);
+      if (a.avgSize === null && b.avgSize === null) return a.lowerName.localeCompare(b.lowerName);
+      if (a.avgSize === null) return 1;
+      if (b.avgSize === null) return -1;
+      const diff = a.avgSize === b.avgSize ? 0 : a.avgSize - b.avgSize;
+      return diff !== 0 ? diff * dirFactor : a.lowerName.localeCompare(b.lowerName);
     }
-    if (sort === 'name-desc') {
-      return b.lowerName.localeCompare(a.lowerName);
-    }
-    return a.lowerName.localeCompare(b.lowerName);
+    return a.lowerName.localeCompare(b.lowerName) * dirFactor;
   });
 
   return sorted.map((entry) => entry.pkg);
@@ -444,10 +467,85 @@ function countBy<T>(items: T[], getKeys: (item: T) => string[]): Array<[string, 
   return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+function renderCustomDropdown(
+  container: HTMLElement | null,
+  target: 'arch' | 'section' | 'sort',
+  prefix: string,
+  options: DropdownOption[],
+  activeValue: string,
+  highlightActive: boolean,
+): void {
+  if (!container) return;
+  const activeOpt = options.find((o) => o.value === activeValue) || options[0];
+  const triggerText = activeOpt ? `${prefix}: ${activeOpt.label}` : prefix;
+  const menuHtml = options
+    .map((opt) => {
+      const selected = opt.value === activeValue;
+      const countHtml =
+        opt.count !== undefined ? `<span class="pill-count">${opt.count}</span>` : '';
+      return `<button type="button" role="option" aria-selected="${selected}" class="custom-select-option${selected ? ' selected' : ''}" data-select-target="${target}" data-select-value="${escapeHtml(opt.value)}"><span>${escapeHtml(opt.label)}</span>${countHtml}</button>`;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <button type="button" class="custom-select-trigger${highlightActive ? ' has-value' : ''}" data-dropdown-toggle="${target}" aria-haspopup="listbox" aria-expanded="false">
+      <span class="custom-select-label">${escapeHtml(triggerText)}</span>
+      <span class="custom-select-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div class="custom-select-menu" role="listbox" hidden>${menuHtml}</div>
+  `;
+}
+
+function closeAllDropdowns(except?: HTMLElement | null): void {
+  for (const dd of document.querySelectorAll<HTMLElement>('.custom-select.open')) {
+    if (except && dd === except) continue;
+    dd.classList.remove('open');
+    dd.querySelector<HTMLElement>('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+    const menu = dd.querySelector<HTMLElement>('.custom-select-menu');
+    if (menu) menu.hidden = true;
+  }
+}
+
+function syncCustomDropdown(
+  container: HTMLElement | null,
+  prefix: string,
+  activeValue: string,
+  highlightActive: boolean,
+): void {
+  if (!container) return;
+  const options = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('.custom-select-option'),
+  );
+  let selectedLabel = '';
+  for (const opt of options) {
+    const selected = opt.dataset.selectValue === activeValue;
+    opt.classList.toggle('selected', selected);
+    opt.setAttribute('aria-selected', String(selected));
+    if (selected) {
+      selectedLabel = opt.querySelector('span')?.textContent || '';
+    }
+  }
+  const trigger = container.querySelector<HTMLButtonElement>('.custom-select-trigger');
+  if (trigger) {
+    trigger.classList.toggle('has-value', highlightActive);
+    const labelEl = trigger.querySelector('.custom-select-label');
+    if (labelEl && selectedLabel) {
+      labelEl.textContent = `${prefix}: ${selectedLabel}`;
+    }
+  }
+}
+
+const SORT_OPTIONS: DropdownOption[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'downloads', label: 'Downloads' },
+  { value: 'size', label: 'Avg Size' },
+];
+
 function renderFilterControls(): void {
   const ifaceContainer = document.getElementById('ifaceFilters');
-  const archSelect = document.getElementById('archSelect') as HTMLSelectElement | null;
-  const sectionSelect = document.getElementById('sectionSelect') as HTMLSelectElement | null;
+  const archDropdown = document.getElementById('archDropdown');
+  const sectionDropdown = document.getElementById('sectionDropdown');
+  const sortDropdown = document.getElementById('sortDropdown');
   const tagsDrawer = document.getElementById('tagsDrawer');
 
   if (ifaceContainer) {
@@ -472,7 +570,7 @@ function renderFilterControls(): void {
     ifaceContainer.innerHTML = buttons.join('');
   }
 
-  if (archSelect) {
+  if (archDropdown) {
     const concreteArches = Array.from(
       new Set(
         indexedPackages.flatMap((e) => e.arches).filter((arch) => Boolean(arch) && arch !== 'all'),
@@ -484,26 +582,36 @@ function renderFilterControls(): void {
         indexedPackages.filter((e) => e.arches.includes(arch) || e.arches.includes('all')).length,
       ])
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    archSelect.innerHTML = [
-      `<option value="all">Arch: All</option>`,
-      ...archCounts.map(
-        ([arch, count]) =>
-          `<option value="${escapeHtml(arch)}">Arch: ${escapeHtml(arch)} (${count})</option>`,
-      ),
-    ].join('');
+    renderCustomDropdown(
+      archDropdown,
+      'arch',
+      'Arch',
+      [
+        { value: 'all', label: 'All', count: indexedPackages.length },
+        ...archCounts.map(([arch, count]) => ({ value: arch, label: arch, count })),
+      ],
+      state.arch,
+      state.arch !== 'all',
+    );
   }
 
-  if (sectionSelect) {
+  if (sectionDropdown) {
     const sectionCounts = countBy(indexedPackages, (e) => (e.lowerSection ? [e.lowerSection] : []));
-    sectionSelect.innerHTML = [
-      `<option value="all">Section: All</option>`,
-      ...sectionCounts.map(
-        ([sec, count]) =>
-          `<option value="${escapeHtml(sec)}">Section: ${escapeHtml(sec)} (${count})</option>`,
-      ),
-    ].join('');
-    sectionSelect.hidden = sectionCounts.length <= 1;
+    renderCustomDropdown(
+      sectionDropdown,
+      'section',
+      'Section',
+      [
+        { value: 'all', label: 'All', count: indexedPackages.length },
+        ...sectionCounts.map(([sec, count]) => ({ value: sec, label: sec, count })),
+      ],
+      state.section,
+      state.section !== 'all',
+    );
+    sectionDropdown.hidden = sectionCounts.length <= 1;
   }
+
+  renderCustomDropdown(sortDropdown, 'sort', 'Sort', SORT_OPTIONS, state.sort, false);
 
   if (tagsDrawer) {
     const gameTags = countBy(indexedPackages, (e) =>
@@ -577,14 +685,28 @@ function syncControlsState(): void {
     tagsToggle.textContent = state.tag !== 'all' ? 'Tags •' : 'Tags';
   }
 
-  const archSelect = document.getElementById('archSelect') as HTMLSelectElement | null;
-  if (archSelect && archSelect.value !== state.arch) archSelect.value = state.arch;
+  syncCustomDropdown(
+    document.getElementById('archDropdown'),
+    'Arch',
+    state.arch,
+    state.arch !== 'all',
+  );
+  syncCustomDropdown(
+    document.getElementById('sectionDropdown'),
+    'Section',
+    state.section,
+    state.section !== 'all',
+  );
+  syncCustomDropdown(document.getElementById('sortDropdown'), 'Sort', state.sort, false);
 
-  const sectionSelect = document.getElementById('sectionSelect') as HTMLSelectElement | null;
-  if (sectionSelect && sectionSelect.value !== state.section) sectionSelect.value = state.section;
-
-  const sortSelect = document.getElementById('sortSelect') as HTMLSelectElement | null;
-  if (sortSelect && sortSelect.value !== state.sort) sortSelect.value = state.sort;
+  const sortDirToggle = document.getElementById('sortDirToggle');
+  if (sortDirToggle) {
+    const isDesc = state.sortDir === 'desc';
+    sortDirToggle.textContent = isDesc ? '↓ Desc' : '↑ Asc';
+    sortDirToggle.setAttribute('aria-pressed', String(isDesc));
+    sortDirToggle.setAttribute('aria-label', isDesc ? 'Sort descending' : 'Sort ascending');
+    sortDirToggle.classList.toggle('active', isDesc);
+  }
 
   const searchInput = document.getElementById('searchInput') as HTMLInputElement | null;
   if (searchInput && searchDebounceTimer === undefined && searchInput.value !== state.search) {
@@ -808,6 +930,7 @@ function renderCatalog(resetLimit = true): void {
     section: state.section,
     tag: state.tag,
     sort: state.sort,
+    sortDir: state.sortDir,
   });
 
   if (pkgCount) {
@@ -1226,27 +1349,11 @@ function initApp(): void {
     });
   }
 
-  const archSelect = document.getElementById('archSelect') as HTMLSelectElement | null;
-  if (archSelect) {
-    archSelect.addEventListener('change', () => {
-      applyFilterUpdate({ arch: archSelect.value.toLowerCase() });
-    });
-  }
-
-  const sectionSelect = document.getElementById('sectionSelect') as HTMLSelectElement | null;
-  if (sectionSelect) {
-    sectionSelect.addEventListener('change', () => {
-      applyFilterUpdate({ section: sectionSelect.value.toLowerCase() });
-    });
-  }
-
-  const sortSelect = document.getElementById('sortSelect') as HTMLSelectElement | null;
-  if (sortSelect) {
-    sortSelect.addEventListener('change', () => {
-      const val = sortSelect.value;
-      const sort: SortMode =
-        val === 'downloads' || val === 'name-desc' || val === 'size' ? val : 'name';
-      applyFilterUpdate({ sort });
+  const sortDirToggle = document.getElementById('sortDirToggle');
+  if (sortDirToggle) {
+    sortDirToggle.addEventListener('click', () => {
+      const nextDir: SortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+      applyFilterUpdate({ sortDir: nextDir });
     });
   }
 
@@ -1294,6 +1401,38 @@ function initApp(): void {
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    const dropdownToggle = target.closest<HTMLElement>('[data-dropdown-toggle]');
+    if (dropdownToggle) {
+      const wrapper = dropdownToggle.closest<HTMLElement>('.custom-select');
+      if (wrapper) {
+        const willOpen = !wrapper.classList.contains('open');
+        closeAllDropdowns(willOpen ? wrapper : null);
+        wrapper.classList.toggle('open', willOpen);
+        dropdownToggle.setAttribute('aria-expanded', String(willOpen));
+        const menu = wrapper.querySelector<HTMLElement>('.custom-select-menu');
+        if (menu) menu.hidden = !willOpen;
+      }
+      return;
+    }
+
+    const selectOpt = target.closest<HTMLElement>('[data-select-target]');
+    if (selectOpt) {
+      const which = selectOpt.dataset.selectTarget;
+      const val = (selectOpt.dataset.selectValue || 'all').toLowerCase();
+      closeAllDropdowns();
+      if (which === 'arch') applyFilterUpdate({ arch: val });
+      else if (which === 'section') applyFilterUpdate({ section: val });
+      else if (which === 'sort') {
+        const sort: SortMode = val === 'downloads' || val === 'size' ? val : 'name';
+        applyFilterUpdate({ sort });
+      }
+      return;
+    }
+
+    if (!target.closest('.custom-select')) {
+      closeAllDropdowns();
+    }
 
     const ifaceBtn = target.closest<HTMLElement>('[data-filter-iface]');
     if (ifaceBtn) {
@@ -1376,13 +1515,21 @@ function initApp(): void {
       return;
     }
 
-    if (e.key === 'Escape' && document.activeElement === searchEl && searchEl) {
-      if (searchEl.value) {
-        clearPendingSearch();
-        searchEl.value = '';
-        applyFilterUpdate({ search: '' });
-      } else {
-        searchEl.blur();
+    if (e.key === 'Escape') {
+      const openDropdown = document.querySelector<HTMLElement>('.custom-select.open');
+      if (openDropdown) {
+        closeAllDropdowns();
+        openDropdown.querySelector<HTMLElement>('.custom-select-trigger')?.focus();
+        return;
+      }
+      if (document.activeElement === searchEl && searchEl) {
+        if (searchEl.value) {
+          clearPendingSearch();
+          searchEl.value = '';
+          applyFilterUpdate({ search: '' });
+        } else {
+          searchEl.blur();
+        }
       }
     }
   });

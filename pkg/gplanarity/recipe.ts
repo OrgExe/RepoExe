@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'gplanarity',
   version: '17908',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

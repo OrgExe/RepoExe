@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'randtype',
   version: '1.13',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'cli',

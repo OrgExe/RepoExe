@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'dangen',
   version: '0.5',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',

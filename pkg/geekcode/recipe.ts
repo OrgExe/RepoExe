@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'geekcode',
   version: '1.7.3',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'cli',

@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'libgnome-games-support',
   version: '1.8.2',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   component: 'gui',
   section: 'libs',

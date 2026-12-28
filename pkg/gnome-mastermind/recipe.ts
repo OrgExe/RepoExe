@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'gnome-mastermind',
   version: '0.4.0',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'github_release',
   component: 'gui',

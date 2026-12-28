@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'connectagram',
   version: '1.3.10',
-  revision: 0,
+  revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

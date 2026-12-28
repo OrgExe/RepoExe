@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'asciijump',
   version: '1.0.2.beta',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'tui',

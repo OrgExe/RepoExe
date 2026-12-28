@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'lolcat',
   version: '1.5',
-  revision: 2,
+  revision: 3,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',

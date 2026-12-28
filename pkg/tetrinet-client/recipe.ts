@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'tetrinet-client',
   version: '0.11+git20080905.a98fcc1',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'tui',

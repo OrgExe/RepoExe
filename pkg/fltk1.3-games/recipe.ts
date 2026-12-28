@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'fltk1.3-games',
   version: '1.3.9',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   component: 'gui',
   section: 'games',

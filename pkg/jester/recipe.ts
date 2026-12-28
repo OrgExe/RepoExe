@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'jester',
   version: '1.0',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   component: 'gui',
   section: 'games',

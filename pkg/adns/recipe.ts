@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'adns',
   version: '1.7.0',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'libs',
   interface: 'cli',

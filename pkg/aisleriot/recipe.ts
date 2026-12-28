@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'aisleriot',
   version: '3.22.35',
-  revision: 5,
+  revision: 6,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

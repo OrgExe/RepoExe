@@ -339,4 +339,53 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     const shardWithIndep1 = multiShards.find((s) => s.packages.includes('indep-1'));
     expect(shardWithIndep0).not.toBe(shardWithIndep1);
   });
+
+  test('seeds tiny depGroup before LPT and absorbs small all-arch groups into lightest shard', async (): Promise<void> => {
+    const dag = new DependencyGraph('pkg');
+    dag.registerRecipe(
+      createRecipe({ name: 'chain-a', version: '1.0.0', arches: ['aarch64'], deps: [] }),
+    );
+    dag.registerRecipe(
+      createRecipe({ name: 'chain-b', version: '1.0.0', arches: ['aarch64'], deps: ['chain-a'] }),
+    );
+    dag.registerRecipe(createRecipe({ name: 'indep-all', version: '1.0.0', arch: 'all' }));
+    for (let i = 0; i < 10; i++) {
+      dag.registerRecipe(
+        createRecipe({ name: `light-${i}`, version: '1.0.0', arches: ['aarch64'], deps: [] }),
+      );
+    }
+
+    const timings = new Map<string, Record<string, number>>([
+      ['chain-a', { aarch64: 300 }],
+      ['chain-b', { aarch64: 300 }],
+      ['indep-all', { all: 5 }],
+      ...Array.from({ length: 10 }, (_, i): [string, Record<string, number>] => [
+        `light-${i}`,
+        { aarch64: 400 },
+      ]),
+    ]);
+
+    const targets = [
+      'chain-a',
+      'chain-b',
+      'indep-all',
+      ...Array.from({ length: 10 }, (_, i) => `light-${i}`),
+    ];
+    const shards = await buildMatrixLayer(targets, 'pkg', dag, true, 2, timings);
+    // Small 'all' group is absorbed into one of the 2 concrete-arch shards (no 3rd wasted slot)
+    expect(shards).toHaveLength(2);
+    expect(shards.every((s) => s.is_indep === false)).toBeTrue();
+    expect(shards.filter((s) => s.packages.includes('indep-all'))).toHaveLength(1);
+
+    // chain-a precedes chain-b in its shard and total estimated durations stay balanced
+    const chainShard = shards.find((s) => s.packages.includes('chain-a'))!;
+    const chainPkgs = chainShard.packages.split(' ');
+    expect(chainPkgs.indexOf('chain-a')).toBeLessThan(chainPkgs.indexOf('chain-b'));
+    const estOf = (s: { packages: string; arch: string }): number =>
+      s.packages
+        .split(' ')
+        .reduce((sum, p) => sum + (timings.get(p)?.[s.arch] ?? timings.get(p)?.all ?? 0) + 15, 0);
+    const diff = Math.abs(estOf(shards[0]) - estOf(shards[1]));
+    expect(diff).toBeLessThanOrEqual(450);
+  });
 });

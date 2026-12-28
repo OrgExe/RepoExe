@@ -81,11 +81,18 @@ export type ReleaseSkipRecipe = Pick<
   'name' | 'version' | 'revision' | 'epoch' | 'arch' | 'arches' | 'subpackages'
 >;
 
+export interface ReleaseTagData {
+  draft?: boolean;
+  body?: string;
+  assets?: Array<{ name: string; browser_download_url: string; state?: string }>;
+}
+
 export async function checkExistingReleaseHash(
   pkgName: string,
   targetHash: string,
   targetArch?: string,
   recipe?: ReleaseSkipRecipe,
+  releaseCache?: Map<string, Promise<ReleaseTagData | null>>,
 ): Promise<boolean> {
   if (!targetHash) {
     return false;
@@ -94,18 +101,40 @@ export async function checkExistingReleaseHash(
   const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/tags/${pkgName}`;
 
   try {
-    const resp = await fetch(apiUrl, {
-      headers: getAuthHeaders(),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!resp.ok) {
+    let data: ReleaseTagData | null;
+    if (releaseCache) {
+      let pending = releaseCache.get(pkgName);
+      if (!pending) {
+        pending = (async (): Promise<ReleaseTagData | null> => {
+          try {
+            const resp = await fetch(apiUrl, {
+              headers: getAuthHeaders(),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!resp.ok) {
+              return null;
+            }
+            return (await resp.json()) as ReleaseTagData;
+          } catch {
+            return null;
+          }
+        })();
+        releaseCache.set(pkgName, pending);
+      }
+      data = await pending;
+    } else {
+      const resp = await fetch(apiUrl, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) {
+        return false;
+      }
+      data = (await resp.json()) as ReleaseTagData;
+    }
+    if (!data) {
       return false;
     }
-    const data = (await resp.json()) as {
-      draft?: boolean;
-      body?: string;
-      assets?: Array<{ name: string; browser_download_url: string; state?: string }>;
-    };
 
     if (data.draft) {
       return false;

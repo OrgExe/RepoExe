@@ -20,11 +20,13 @@ RUN pacman-key --init \
  && pacman-key --populate \
  && pacman -Syu --noconfirm \
       binutils \
+      bsdtar \
       coreutils \
       gnupg \
       gzip \
       libarchive \
       tar \
       zstd \
+ && command -v bsdtar >/dev/null \
  && pacman -Scc --noconfirm \
  && rm -rf ${PREFIX}/var/cache/pacman/pkg/*

@@ -898,6 +898,7 @@ jobs:
         continue-on-error: true
 
       - name: Download Reused PR Artifacts
+        if: needs.generate-matrix.outputs.reused_count != '0' && needs.generate-matrix.outputs.reused_count != ''
         uses: actions/download-artifact@v8
         with:
           name: reused-pr-artifacts

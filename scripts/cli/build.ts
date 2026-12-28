@@ -24,6 +24,7 @@ import {
   formatDebianFilenameVersion,
   getPackageSourceDateEpoch,
 } from '../builders/debian.ts';
+import { buildPacmanPackage } from '../builders/pacman.ts';
 import { safeRenameSync, setupBionicCompat } from '../core/compat.ts';
 import {
   CANONICAL_ARCHES,
@@ -1184,12 +1185,12 @@ export async function executePack(
   sourceEpoch?: number,
 ): Promise<void> {
   const packStartMs = Date.now();
-  const supportedFormats = new Set(['apt']);
+  const supportedFormats = new Set(['apt', 'pacman']);
   const fmts = recipe.formats || ['apt'];
   for (const fmt of fmts) {
     if (!supportedFormats.has(fmt)) {
       throw new Error(
-        `Unsupported package format '${fmt}' for ${recipe.name}. Supported format: apt.`,
+        `Unsupported package format '${fmt}' for ${recipe.name}. Supported formats: apt, pacman.`,
       );
     }
   }
@@ -1217,6 +1218,31 @@ export async function executePack(
     let archiveDigest: string | undefined;
     if (builtDeb && existsSync(builtDeb)) {
       archiveDigest = createHash('sha256').update(readFileSync(builtDeb)).digest('hex');
+    }
+
+    const wantPacman = fmts.includes('pacman') || process.env.REPOEXE_EMIT_PACMAN !== '0';
+    if (wantPacman && existsSync(stageDir)) {
+      const hasBsdtar = spawnSync('which', ['bsdtar'], { stdio: 'ignore' }).status === 0;
+      const hasGzip = spawnSync('which', ['gzip'], { stdio: 'ignore' }).status === 0;
+      if (hasBsdtar && hasGzip) {
+        try {
+          const pacArch = recipe.arch || 'aarch64';
+          buildPacmanPackage(recipe as PackageRecipe, stageDir, tmpPackDir, pacArch, {
+            buildDate: sourceEpoch,
+          });
+        } catch (err) {
+          if (fmts.includes('pacman')) {
+            throw err;
+          }
+          console.warn(
+            `[pacman] Skipping .pkg.tar.zst emission for ${recipe.name}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      } else if (fmts.includes('pacman')) {
+        throw new Error(
+          `Cannot build pacman package for ${recipe.name}: bsdtar and gzip are required.`,
+        );
+      }
     }
 
     let compileDurationSec = 0;

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       packages:
-        description: 'Target specs (e.g. "aisleriot bun", "all@all", "type:npm !tsc"). Same-run dependencies resolve newly compiled local archives from output/ in topological DAG order when producer and consumer are in the same shard; version constraints must be satisfied by the current shard batch or release/upstream packages.'
+        description: 'Target specs (e.g. "aisleriot bun", "all@all", "format:pacman", "format:apt !repoexe"). Same-run dependencies resolve newly compiled local archives from output/ in topological DAG order when producer and consumer are in the same shard; version constraints must be satisfied by the current shard batch or release/upstream packages.'
         required: false
         type: string
         default: 'all@all'

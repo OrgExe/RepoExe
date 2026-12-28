@@ -23,7 +23,7 @@ detect_pkg_manager() {
 }
 
 write_pacman_conf() {
-  local comps="${1:-${REPOEXE_COMPONENTS:-main gui}}"
+  local comps="${1:-${REPOEXE_COMPONENTS:-main}}"
   local c
   mkdir -p "$PACMAN_CONF_DIR"
   : > "$PACMAN_CONF_FILE"
@@ -80,7 +80,7 @@ format_suites() {
 }
 
 write_sources_file() {
-  local comps="${1:-${REPOEXE_COMPONENTS:-main gui}}"
+  local comps="${1:-${REPOEXE_COMPONENTS:-main}}"
   local suites
   suites="$(format_suites "$comps")"
   cat << EOF > "$SOURCES_FILE"
@@ -140,6 +140,7 @@ Signed-By:
  =asmP
  -----END PGP PUBLIC KEY BLOCK-----
 EOF
+  chmod 644 "$SOURCES_FILE"
 }
 
 cleanup_legacy() {
@@ -322,7 +323,7 @@ case "$1" in
     enable_repo
     if command -v apt-get >/dev/null 2>&1; then
       apt-get update -o Acquire::Retries=3 -qq || apt-get update || true
-      apt-get install -y -o Acquire::Retries=3 repoexe
+      apt-get install -y -o Acquire::Retries=3 -o Dpkg::Options::=--force-confnew repoexe
     elif command -v pkg >/dev/null 2>&1; then
       pkg update -y || true
       pkg install -y repoexe
@@ -352,7 +353,7 @@ case "$1" in
       if command -v apt-get >/dev/null 2>&1; then
         apt-get update -o Acquire::Retries=3 -qq || apt-get update || true
         printf "\n${BOLD}Installing RepoExe repository config...${RESET}\n"
-        if ! apt-get install -y -o Acquire::Retries=3 repoexe; then
+        if ! apt-get install -y -o Acquire::Retries=3 -o Dpkg::Options::=--force-confnew repoexe; then
           printf "${RED}Error: Failed to install 'repoexe' package.${RESET}\n" >&2
           exit 1
         fi

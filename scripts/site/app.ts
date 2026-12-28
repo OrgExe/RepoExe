@@ -1386,7 +1386,7 @@ async function loadPackages(): Promise<void> {
       grid.innerHTML = `
         <div class="term-loading">
           <p style="color: var(--term-red);">Failed to load packages.json</p>
-          <p style="color: var(--text-muted); font-size: 0.75rem;">Run 'repoexe status' directly in Termux.</p>
+          <p style="color: var(--text-muted); font-size: 0.75rem;">Install GUI packages with 'pkg install repoexe-gui' or 'pacman -S repoexe-gui'.</p>
         </div>
       `;
     }

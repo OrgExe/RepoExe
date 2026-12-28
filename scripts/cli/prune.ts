@@ -1083,7 +1083,12 @@ export function identifyOutdatedAssets<T extends ReleaseAssetRecord = ReleaseAss
   return toDelete;
 }
 
-export function pruneReleaseTags(): void {
+export interface PruneOptions {
+  dryRun?: boolean;
+  force?: boolean;
+}
+
+export function pruneReleaseTags(options: PruneOptions = {}): void {
   const repoRoot = resolve('.');
   const pkgsDir = join(repoRoot, 'pkg');
 
@@ -1209,6 +1214,7 @@ export function pruneReleaseTags(): void {
   // 1. Prune orphaned releases (deleted packages)
   // Ensure indexing a non-publication ref cannot cause a release or tag to be deleted (Thread #4)
   const isCI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
+  const effectiveDryRun = Boolean(options.dryRun) || (!isCI && !options.force);
   const refName = process.env.GITHUB_REF_NAME;
   const isPublicationBranch = !isCI || process.env.GITHUB_REF === 'refs/heads/main';
   if (!isPublicationBranch) {
@@ -1222,7 +1228,21 @@ export function pruneReleaseTags(): void {
     }
   }
 
+  if (
+    effectiveDryRun &&
+    !options.dryRun &&
+    (orphanedReleases.length > 0 || deletionTasks.length > 0)
+  ) {
+    console.log(
+      'Notice: Running outside CI without --force; defaulting to dry-run. Pass --force to delete live assets/releases.',
+    );
+  }
+
   for (const tag of orphanedReleases) {
+    if (effectiveDryRun) {
+      console.log(`[dry-run] Would prune deleted package release and tag: ${tag}`);
+      continue;
+    }
     console.log(`🗑️ Pruning deleted package release and tag: ${tag}`);
     spawnSync('gh', ['release', 'delete', tag, '--cleanup-tag', '-y']);
   }
@@ -1359,6 +1379,11 @@ export function pruneReleaseTags(): void {
         }
       }
 
+      if (effectiveDryRun) {
+        console.log(`[dry-run] [${task.tag}] Would delete ${task.name}`);
+        continue;
+      }
+
       const res = spawnSync(
         'gh',
         ['api', '--method', 'DELETE', `repos/${owner}/${repoName}/releases/assets/${task.assetId}`],
@@ -1380,5 +1405,9 @@ export function pruneReleaseTags(): void {
 }
 
 if (import.meta.main) {
-  pruneReleaseTags();
+  const args = process.argv.slice(2);
+  pruneReleaseTags({
+    dryRun: args.includes('--dry-run'),
+    force: args.includes('--force'),
+  });
 }

@@ -7,7 +7,9 @@ import {
   getExpectedAssetFilenames,
   identifyOrphanedReleases,
   identifyOutdatedAssets,
+  identifyOutdatedPacmanRepoAssets,
   isPackageReleaseTag,
+  parsePacmanAssetFilename,
   parsePaginatedGhJsonArray,
 } from '../cli/prune.ts';
 import { parseRecipe } from '../core/parser.ts';
@@ -574,4 +576,62 @@ test('Thread #5: identifyOutdatedAssets does not prune a newer archive using an 
   expect(outdatedIds).not.toContain(3);
   // foo-doc_1 is the older version, but stale recipe version 1 is not strictly newer than version 1, so it is retained
   expect(outdatedIds).not.toContain(2);
+});
+
+test('parsePacmanAssetFilename parses pkgnames with hyphens, epochs, and arches', (): void => {
+  expect(parsePacmanAssetFilename('repoexe-1.0.0-9-any.pkg.tar.zst')).toEqual({
+    pkgname: 'repoexe',
+    version: '1.0.0-9',
+    arch: 'any',
+  });
+  expect(parsePacmanAssetFilename('repoexe-gui-1.0.0-1-any.pkg.tar.zst')).toEqual({
+    pkgname: 'repoexe-gui',
+    version: '1.0.0-1',
+    arch: 'any',
+  });
+  expect(parsePacmanAssetFilename('foo-bar-2:1.2.3-4-aarch64.pkg.tar.zst')).toEqual({
+    pkgname: 'foo-bar',
+    version: '2:1.2.3-4',
+    arch: 'aarch64',
+  });
+  expect(parsePacmanAssetFilename('pacman-main.db')).toBeNull();
+});
+
+test('identifyOutdatedPacmanRepoAssets prunes superseded versions and legacy aliases', (): void => {
+  const repoexeRecipe = createRecipe({
+    name: 'repoexe',
+    version: '1.0.0',
+    revision: 8, // pkgrel = 9
+    arch: 'all',
+  });
+  const pendingRecipe = createRecipe({
+    name: 'pending-pkg',
+    version: '2.0.0',
+    revision: 0, // pkgrel = 1
+    arch: 'aarch64',
+  });
+  const recipes = { repoexe: repoexeRecipe, 'pending-pkg': pendingRecipe };
+
+  const assets = [
+    { name: 'pacman-main.db', id: 1 },
+    { name: 'pacman-main.db.sig', id: 2 },
+    { name: 'pacman-main.files', id: 3 },
+    { name: 'pacman-main.files.sig', id: 4 },
+    { name: 'pacman-main.db.tar.gz', id: 5 },
+    { name: 'pacman-main.files.tar.gz.sig', id: 6 },
+    { name: 'repoexe-1.0.0-8-any.pkg.tar.zst', id: 7 },
+    { name: 'repoexe-1.0.0-9-any.pkg.tar.zst', id: 8 },
+    { name: 'repoexe-1.0.0-9-any.pkg.tar.zst.sig', id: 9 },
+    // Replacement 2.0.0-1 is NOT uploaded yet -> preserve 1.0.0-1
+    { name: 'pending-pkg-1.0.0-1-aarch64.pkg.tar.zst', id: 10 },
+    // Unknown package -> preserve
+    { name: 'external-1.0.0-1-aarch64.pkg.tar.zst', id: 11 },
+  ];
+
+  const outdated = identifyOutdatedPacmanRepoAssets('pacman-main-aarch64', assets, recipes);
+  expect(outdated.map((a) => a.id).sort((a, b) => a - b)).toEqual([5, 6, 7, 9]);
+
+  // Non-per-arch or non-pacman tags are ignored
+  expect(identifyOutdatedPacmanRepoAssets('pacman-main', assets, recipes)).toEqual([]);
+  expect(identifyOutdatedPacmanRepoAssets('apt-main', assets, recipes)).toEqual([]);
 });

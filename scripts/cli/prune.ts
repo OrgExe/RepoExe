@@ -7,6 +7,7 @@ import {
   formatDebianFilenameVersion,
   getDebMultiArch,
 } from '../builders/debian.ts';
+import { formatPacmanVersion } from '../builders/pacman.ts';
 import {
   CANONICAL_ARCHES,
   type DependencyToken,
@@ -1086,6 +1087,88 @@ export function identifyOutdatedAssets<T extends ReleaseAssetRecord = ReleaseAss
   return toDelete;
 }
 
+export const PACMAN_REPO_TAG_RE = /^pacman-([a-z0-9-]+)-(aarch64|armv7h|x86_64|i686)$/;
+const PACMAN_PKG_FILENAME_RE =
+  /^(.+)-((?:\d+:)?[^-]+-\d+)-(aarch64|armv7h|x86_64|i686|any)\.pkg\.tar\.zst$/;
+
+export function parsePacmanAssetFilename(
+  filename: string,
+): { pkgname: string; version: string; arch: string } | null {
+  const match = filename.match(PACMAN_PKG_FILENAME_RE);
+  if (!match) {
+    return null;
+  }
+  return { pkgname: match[1], version: match[2], arch: match[3] };
+}
+
+function isLegacyPacmanRepoAsset(name: string): boolean {
+  return (
+    name.endsWith('.pkg.tar.zst.sig') ||
+    name.endsWith('.db.tar.gz') ||
+    name.endsWith('.db.tar.gz.sig') ||
+    name.endsWith('.files.tar.gz') ||
+    name.endsWith('.files.tar.gz.sig')
+  );
+}
+
+export function identifyOutdatedPacmanRepoAssets<T extends ReleaseAssetRecord = ReleaseAssetRecord>(
+  tag: string,
+  assets: T[],
+  allRecipes: Record<string, PackageRecipe>,
+): T[] {
+  if (!PACMAN_REPO_TAG_RE.test(tag)) {
+    return [];
+  }
+
+  const recipeByPkgName = new Map<string, PackageRecipe>();
+  for (const recipe of Object.values(allRecipes)) {
+    recipeByPkgName.set(recipe.name, recipe);
+    for (const subName of getSubpackageNames(recipe)) {
+      recipeByPkgName.set(subName, recipe);
+    }
+  }
+
+  const toDelete: T[] = [];
+  const pkgAssetsByName = new Map<string, Array<{ asset: T; version: string }>>();
+
+  for (const asset of assets) {
+    const name = asset.name || '';
+    if (!name) {
+      continue;
+    }
+    if (isLegacyPacmanRepoAsset(name)) {
+      toDelete.push(asset);
+      continue;
+    }
+    const parsed = parsePacmanAssetFilename(name);
+    if (!parsed) {
+      continue;
+    }
+    const list = pkgAssetsByName.get(parsed.pkgname) || [];
+    list.push({ asset, version: parsed.version });
+    pkgAssetsByName.set(parsed.pkgname, list);
+  }
+
+  for (const [pkgname, entries] of pkgAssetsByName) {
+    const recipe = recipeByPkgName.get(pkgname);
+    if (!recipe) {
+      continue;
+    }
+    const currentVersion = formatPacmanVersion(recipe).fullVersion;
+    const hasCurrentVersion = entries.some((e) => e.version === currentVersion);
+    if (!hasCurrentVersion) {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.version !== currentVersion) {
+        toDelete.push(entry.asset);
+      }
+    }
+  }
+
+  return toDelete;
+}
+
 export interface PruneOptions {
   dryRun?: boolean;
   force?: boolean;
@@ -1174,10 +1257,23 @@ export function pruneReleaseTags(options: PruneOptions = {}): void {
     if (tag.includes('@')) {
       continue;
     }
+    const assets = rel.assets || [];
+    if (PACMAN_REPO_TAG_RE.test(tag)) {
+      const outdatedPacman = identifyOutdatedPacmanRepoAssets(tag, assets, allRecipes);
+      for (const asset of outdatedPacman) {
+        if (asset.id && asset.name) {
+          deletionTasks.push({
+            tag,
+            name: asset.name,
+            assetId: asset.id,
+          });
+        }
+      }
+      continue;
+    }
     if (!isPackageReleaseTag(rel, pkgsDir)) {
       continue;
     }
-    const assets = rel.assets || [];
 
     const recipePath = join(pkgsDir, tag, 'recipe.ts');
 
@@ -1375,6 +1471,36 @@ export function pruneReleaseTags(options: PruneOptions = {}): void {
         }
 
         if (!hasMatchingReplacement) {
+          console.warn(
+            `::warning:: Aborting deletion of '${task.name}' on '${task.tag}': matching uploaded replacement asset not found on live release.`,
+          );
+          continue;
+        }
+      } else if (task.name.endsWith('.pkg.tar.zst') && PACMAN_REPO_TAG_RE.test(task.tag)) {
+        const parsedTask = parsePacmanAssetFilename(task.name);
+        if (!parsedTask) {
+          continue;
+        }
+        const taskRecipe = Object.values(allRecipes).find(
+          (r) =>
+            r.name === parsedTask.pkgname || getSubpackageNames(r).includes(parsedTask.pkgname),
+        );
+        if (!taskRecipe) {
+          continue;
+        }
+        const expectedVersion = formatPacmanVersion(taskRecipe).fullVersion;
+        const hasUploadedReplacement = liveAssets.some((a) => {
+          if (!a.name || a.state !== 'uploaded') {
+            return false;
+          }
+          const parsedCand = parsePacmanAssetFilename(a.name);
+          return (
+            parsedCand !== null &&
+            parsedCand.pkgname === parsedTask.pkgname &&
+            parsedCand.version === expectedVersion
+          );
+        });
+        if (!hasUploadedReplacement) {
           console.warn(
             `::warning:: Aborting deletion of '${task.name}' on '${task.tag}': matching uploaded replacement asset not found on live release.`,
           );

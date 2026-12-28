@@ -34,7 +34,7 @@ tar -xf "\${OCAML_TAR}" -C "\${HOSTBUILD_DIR}/host-src" --strip-components=1
 
 (
   cd "\${HOSTBUILD_DIR}/host-src"
-  unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
+  unset DESTDIR CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
   export PATH="/usr/bin:/bin:/usr/local/bin"
   ./configure \\
     --prefix="\${HOSTBUILD_DIR}/host-ocaml" \\
@@ -62,8 +62,10 @@ esac
   export RANLIB="\${RANLIB_BIN}"
   export STRIP="\${STRIP_BIN}"
   export LDFLAGS="\${LDFLAGS:-} -lm"
+  BUILD_TRIPLE="$(gcc -dumpmachine)"
   ./configure \\
     --prefix="\${PREFIX}" \\
+    --build="\${BUILD_TRIPLE}" \\
     --target="\${HOST_TRIPLE}" \\
     TARGET_LIBDIR="\${PREFIX}/lib/ocaml" \\
     --mandir="\${PREFIX}/share/man" \\
@@ -104,13 +106,22 @@ cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.cmi "\${HOSTBUILD_DIR}/cross-sr
 cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"lib*.a "\${HOSTBUILD_DIR}/cross-lib/"
 cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"lib*.a "\${HOSTBUILD_DIR}/cross-lib/"
 
-for tool in ocamlc ocamlopt ocamldep; do
+mkdir -p "\${HOSTBUILD_DIR}/compat-lib"
+printf 'INPUT(-lc)\\n' > "\${HOSTBUILD_DIR}/compat-lib/libutil.so"
+printf 'INPUT(-lc)\\n' > "\${HOSTBUILD_DIR}/compat-lib/libutil.a"
+
+for tool in ocamlc ocamlopt; do
   cat > "\${HOSTBUILD_DIR}/cross-bin/\${tool}" <<EOF
 #!/bin/sh
-OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/\${tool}.opt" "\\$@"
+OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/\${tool}.opt" -ccopt "-L\${HOSTBUILD_DIR}/compat-lib" "\\$@"
 EOF
   chmod 755 "\${HOSTBUILD_DIR}/cross-bin/\${tool}"
 done
+cat > "\${HOSTBUILD_DIR}/cross-bin/ocamldep" <<EOF
+#!/bin/sh
+OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/ocamldep.opt" "\\$@"
+EOF
+chmod 755 "\${HOSTBUILD_DIR}/cross-bin/ocamldep"
 cat > "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib" <<EOF
 #!/bin/sh
 OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib.bin" "\\$@"

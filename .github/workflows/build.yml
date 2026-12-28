@@ -849,7 +849,7 @@ jobs:
       actions: read
       pages: write
       id-token: write
-    if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
+    if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build-prereqs.result == 'success' || needs.build-prereqs.result == 'skipped') && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
       group: release-inventory-publish
       cancel-in-progress: false
@@ -1003,6 +1003,7 @@ jobs:
         audit,
         test-suite,
         upload-test,
+        build-prereqs,
         build,
         upload-test-artifacts,
       ]
@@ -1024,6 +1025,7 @@ jobs:
           RES_AUDIT: ${{ needs.audit.result }}
           RES_TEST: ${{ needs.test-suite.result }}
           RES_UPLOAD: ${{ needs.upload-test.result }}
+          RES_BUILD_PREREQS: ${{ needs.build-prereqs.result }}
           RES_BUILD: ${{ needs.build.result }}
           RES_UPLOAD_ARTIFACTS: ${{ needs.upload-test-artifacts.result }}
         run: |
@@ -1034,6 +1036,7 @@ jobs:
           echo "Audit:                 ${RES_AUDIT}"
           echo "Test Suite:            ${RES_TEST}"
           echo "Upload Test:           ${RES_UPLOAD}"
+          echo "Build Prereqs:         ${RES_BUILD_PREREQS}"
           echo "Build:                 ${RES_BUILD}"
           echo "Upload Test Artifacts: ${RES_UPLOAD_ARTIFACTS}"
 
@@ -1047,6 +1050,7 @@ jobs:
             "audit:${RES_AUDIT}" \
             "test-suite:${RES_TEST}" \
             "upload-test:${RES_UPLOAD}" \
+            "build-prereqs:${RES_BUILD_PREREQS}" \
             "build:${RES_BUILD}" \
             "upload-test-artifacts:${RES_UPLOAD_ARTIFACTS}"; do
             JOB_NAME="${name_res%%:*}"

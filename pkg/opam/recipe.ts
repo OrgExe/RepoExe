@@ -35,7 +35,7 @@ tar -xf "\${OCAML_TAR}" -C "\${HOSTBUILD_DIR}/ocaml-src" --strip-components=1
 
 (
   cd "\${HOSTBUILD_DIR}/ocaml-src"
-  unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
+  unset DESTDIR CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
   export PATH="/usr/bin:/bin:/usr/local/bin"
   ./configure \\
     --prefix="\${HOSTBUILD_DIR}/host-ocaml" \\
@@ -64,8 +64,10 @@ cp -a "\${HOSTBUILD_DIR}/ocaml-src" "\${HOSTBUILD_DIR}/cross-src"
   export RANLIB="\${RANLIB_BIN}"
   export STRIP="\${STRIP_BIN}"
   export LDFLAGS="\${LDFLAGS:-} -lm"
+  BUILD_TRIPLE="$(gcc -dumpmachine)"
   ./configure \\
     --prefix="\${PREFIX}" \\
+    --build="\${BUILD_TRIPLE}" \\
     --target="\${HOST_TRIPLE}" \\
     TARGET_LIBDIR="\${PREFIX}/lib/ocaml" \\
     --mandir="\${PREFIX}/share/man" \\
@@ -77,22 +79,82 @@ cp -a "\${HOSTBUILD_DIR}/ocaml-src" "\${HOSTBUILD_DIR}/cross-src"
   make crossopt -j"\${NPROC}"
 )
 
-mkdir -p "\${HOSTBUILD_DIR}/cross-bin"
-for bin in ocamlc.opt ocamlopt.opt tools/ocamldep.opt tools/ocamlmklib tools/ocamlobjinfo.opt; do
-  name="\${bin##*/}"
-  cp "\${HOSTBUILD_DIR}/cross-src/\${bin}" "\${HOSTBUILD_DIR}/cross-bin/\${name%.opt}"
+mkdir -p "\${HOSTBUILD_DIR}/cross-bin" \\
+  "\${HOSTBUILD_DIR}/cross-lib/unix" \\
+  "\${HOSTBUILD_DIR}/cross-lib/str" \\
+  "\${HOSTBUILD_DIR}/cross-lib/dynlink" \\
+  "\${HOSTBUILD_DIR}/cross-lib/threads" \\
+  "\${HOSTBUILD_DIR}/cross-lib/compiler-libs" \\
+  "\${HOSTBUILD_DIR}/cross-lib/caml"
+for bin in ocamlc.opt ocamlopt.opt tools/ocamldep.opt tools/ocamlobjinfo.opt; do
+  cp "\${HOSTBUILD_DIR}/cross-src/\${bin}" "\${HOSTBUILD_DIR}/cross-bin/\${bin##*/}"
 done
+cp "\${HOSTBUILD_DIR}/cross-src/tools/ocamlmklib" "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib.bin"
 for bin in ocaml ocamllex ocamlyacc ocamlrun; do
   ln -sf "\${HOSTBUILD_DIR}/host-ocaml/bin/\${bin}" "\${HOSTBUILD_DIR}/cross-bin/\${bin}"
 done
+
+cp "\${HOSTBUILD_DIR}/cross-src/Makefile.config" "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/stdlib/META" "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.cmi "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.cma \\
+  "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.cmxa "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.cmx \\
+  "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.a "\${HOSTBUILD_DIR}/cross-src/stdlib/"*.o \\
+  "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/runtime/"*.a "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/runtime/caml/"*.h "\${HOSTBUILD_DIR}/cross-src/runtime/caml/"*.tbl \\
+  "\${HOSTBUILD_DIR}/cross-lib/caml/"
+find "\${HOSTBUILD_DIR}/cross-src/otherlibs" -name '*.h' -exec cp {} "\${HOSTBUILD_DIR}/cross-lib/caml/" \\;
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/META" "\${HOSTBUILD_DIR}/cross-lib/unix/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"*.cmi "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"*.cma \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"*.cmxa "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"*.cmx \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"*.a "\${HOSTBUILD_DIR}/cross-lib/unix/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/META" "\${HOSTBUILD_DIR}/cross-lib/str/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.cmi "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.cma \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.cmxa "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.cmx \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"*.a "\${HOSTBUILD_DIR}/cross-lib/str/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/META" "\${HOSTBUILD_DIR}/cross-lib/dynlink/" 2>/dev/null || true
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/"*.cmi "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/"*.cma \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/"*.cmxa "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/"*.cmx \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/dynlink/"*.a "\${HOSTBUILD_DIR}/cross-lib/dynlink/" 2>/dev/null || true
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/META" "\${HOSTBUILD_DIR}/cross-lib/threads/" 2>/dev/null || true
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"*.cmi "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"*.cma \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"*.cmxa "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"*.cmx \\
+  "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"*.a "\${HOSTBUILD_DIR}/cross-lib/threads/" 2>/dev/null || true
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/unix/"lib*.a "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/str/"lib*.a "\${HOSTBUILD_DIR}/cross-lib/"
+cp "\${HOSTBUILD_DIR}/cross-src/otherlibs/systhreads/"lib*.a "\${HOSTBUILD_DIR}/cross-lib/" 2>/dev/null || true
+cp "\${HOSTBUILD_DIR}/cross-src/compilerlibs/META" "\${HOSTBUILD_DIR}/cross-lib/compiler-libs/"
+cp "\${HOSTBUILD_DIR}/cross-src/compilerlibs/"*.cma "\${HOSTBUILD_DIR}/cross-src/compilerlibs/"*.cmxa \\
+  "\${HOSTBUILD_DIR}/cross-src/compilerlibs/"*.a "\${HOSTBUILD_DIR}/cross-lib/compiler-libs/" 2>/dev/null || true
+for d in utils parsing typing bytecomp file_formats lambda driver toplevel asmcomp toplevel/native middle_end middle_end/closure middle_end/flambda middle_end/flambda/base_types; do
+  cp "\${HOSTBUILD_DIR}/cross-src/\${d}/"*.cmi "\${HOSTBUILD_DIR}/cross-src/\${d}/"*.cmx \\
+    "\${HOSTBUILD_DIR}/cross-lib/compiler-libs/" 2>/dev/null || true
+done
+cp "\${HOSTBUILD_DIR}/cross-src/driver/main.o" "\${HOSTBUILD_DIR}/cross-src/driver/optmain.o" \\
+  "\${HOSTBUILD_DIR}/cross-src/toplevel/topstart.o" "\${HOSTBUILD_DIR}/cross-lib/compiler-libs/" 2>/dev/null || true
+
+for tool in ocamlc ocamlopt ocamldep ocamlobjinfo; do
+  cat > "\${HOSTBUILD_DIR}/cross-bin/\${tool}" <<EOF
+#!/bin/sh
+OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/\${tool}.opt" "\\$@"
+EOF
+  chmod 755 "\${HOSTBUILD_DIR}/cross-bin/\${tool}"
+done
+cat > "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib" <<EOF
+#!/bin/sh
+OCAMLLIB="\${HOSTBUILD_DIR}/cross-lib" exec "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib.bin" "\\$@"
+EOF
+chmod 755 "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib"
 
 cat > "\${HOSTBUILD_DIR}/findlib.conf" <<EOF
 ocamlc(android) = "\${HOSTBUILD_DIR}/cross-bin/ocamlc"
 ocamlopt(android) = "\${HOSTBUILD_DIR}/cross-bin/ocamlopt"
 ocamldep(android) = "\${HOSTBUILD_DIR}/cross-bin/ocamldep"
 ocamlmklib(android) = "\${HOSTBUILD_DIR}/cross-bin/ocamlmklib"
-path(android) = "\${PREFIX}/lib/ocaml"
-destdir(android) = "\${PREFIX}/lib/ocaml"
+ocamlobjinfo(android) = "\${HOSTBUILD_DIR}/cross-bin/ocamlobjinfo"
+path(android) = "\${HOSTBUILD_DIR}/cross-lib"
+destdir(android) = "\${HOSTBUILD_DIR}/cross-lib"
+stdlib(android) = "\${HOSTBUILD_DIR}/cross-lib"
 EOF
 
 ./configure \\

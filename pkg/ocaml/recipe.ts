@@ -12,7 +12,6 @@ export default defineRecipe({
   homepage: 'https://ocaml.org/',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  heavy_build: true,
   deps: ['clang'],
   source: 'https://github.com/ocaml/ocaml/releases/download/{version}/ocaml-{version}.tar.gz',
   sha256: 'bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523',

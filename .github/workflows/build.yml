@@ -878,7 +878,7 @@ jobs:
       actions: read
       pages: write
       id-token: write
-    if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build-prereqs.result == 'success' || needs.build-prereqs.result == 'skipped') && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
+    if: needs.generate-matrix.outputs.should_publish == 'true' && needs.generate-matrix.outputs.skip_build != 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build-prereqs.result == 'success' || needs.build-prereqs.result == 'skipped') && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
       group: release-inventory-publish
       cancel-in-progress: false

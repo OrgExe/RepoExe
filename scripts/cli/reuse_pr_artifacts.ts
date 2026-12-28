@@ -313,11 +313,12 @@ function buildExpectedMetaForShard(shard: MatrixShard, pkgsDir: string): Expecte
   for (const pkgName of pkgs) {
     const pkgDir = join(pkgsDir, pkgName);
     const recipe = parseRecipe(join(pkgDir, 'recipe.ts'));
-    const checkArch = shard.is_indep ? 'all' : shard.arch;
-    const stateHash = computeStateHash(
-      shard.is_indep ? recipe : { ...recipe, arch: shard.arch },
-      pkgDir,
-    );
+    const isPkgAll =
+      shard.is_indep ||
+      recipe.arch === 'all' ||
+      (Array.isArray(recipe.arches) && recipe.arches.length === 1 && recipe.arches[0] === 'all');
+    const checkArch = isPkgAll ? 'all' : shard.arch;
+    const stateHash = computeStateHash(isPkgAll ? recipe : { ...recipe, arch: shard.arch }, pkgDir);
     expected.push({
       name: recipe.name,
       version: recipe.version,

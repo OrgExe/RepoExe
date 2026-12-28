@@ -330,12 +330,14 @@ export async function buildMatrixLayer(
         }
 
         const pkgTimings = historicalDurations?.get(p);
-        const estimatedDurationSec =
+        const rawEstimatedDurationSec =
           pkgTimings?.[checkArch] ??
           pkgTimings?.[targetArch] ??
           pkgTimings?.all ??
           medianObservedSec;
-        const isDynamicHeavy = estimatedDurationSec > dynamicHeavyThresholdSec;
+        const isDynamicHeavy = rawEstimatedDurationSec > dynamicHeavyThresholdSec;
+        const PER_PKG_OVERHEAD_SEC = 15;
+        const estimatedDurationSec = rawEstimatedDurationSec + PER_PKG_OVERHEAD_SEC;
 
         candidateResults[pkgIdx].push({
           pkg: p,
@@ -399,6 +401,23 @@ export async function buildMatrixLayer(
     const grp = lightGroups.get(key) || [];
     grp.push(c);
     lightGroups.set(key, grp);
+  }
+
+  // Absorb small arch-independent ('all') batches into the lightest concrete-arch shard
+  // so they don't consume a dedicated runner slot for < 2 minutes of work.
+  const absorbedAllCandidates: Candidate[] = [];
+  const hasConcreteGroup = Array.from(lightGroups.keys()).some((k) => k.endsWith(':arch'));
+  if (hasConcreteGroup) {
+    for (const [key, grp] of Array.from(lightGroups.entries())) {
+      if (!key.endsWith(':all')) {
+        continue;
+      }
+      const grpDur = grp.reduce((sum, c) => sum + c.estimatedDurationSec, 0);
+      if (grp.length <= 8 && grpDur <= 240) {
+        absorbedAllCandidates.push(...grp);
+        lightGroups.delete(key);
+      }
+    }
   }
 
   const remainingSlots = Math.max(lightGroups.size || 1, maxConcurrency - shards.length);
@@ -491,12 +510,26 @@ export async function buildMatrixLayer(
       return result;
     };
 
-    const packLpt = (items: Candidate[], bucketCount: number): Candidate[][] => {
-      const sorted = [...items].sort((a, b) => b.estimatedDurationSec - a.estimatedDurationSec);
-      const bins: Array<{ items: Candidate[]; totalDur: number }> = Array.from(
-        { length: Math.min(items.length, Math.max(1, bucketCount)) },
-        () => ({ items: [], totalDur: 0 }),
+    const packLpt = (
+      items: Candidate[],
+      bucketCount: number,
+      seedBins: Candidate[][] = [],
+    ): Candidate[][] => {
+      const targetBins = Math.min(
+        items.length + seedBins.length,
+        Math.max(1, bucketCount, seedBins.length),
       );
+      const bins: Array<{ items: Candidate[]; totalDur: number }> = Array.from(
+        { length: targetBins },
+        (_, idx) => {
+          const seeded = seedBins[idx] ? [...seedBins[idx]] : [];
+          return {
+            items: seeded,
+            totalDur: seeded.reduce((sum, c) => sum + c.estimatedDurationSec, 0),
+          };
+        },
+      );
+      const sorted = [...items].sort((a, b) => b.estimatedDurationSec - a.estimatedDurationSec);
       for (const cand of sorted) {
         bins.sort((a, b) => a.totalDur - b.totalDur);
         bins[0].items.push(cand);
@@ -526,28 +559,10 @@ export async function buildMatrixLayer(
         depGroup.length <= 4 &&
         depDur / totalDur < 0.15
       ) {
-        const packed = packLpt(
-          group.filter((c) => !depPkgsInGroup.has(c.pkg)),
-          slots,
-        );
-        if (packed.length > 0) {
-          // Place the entire tiny depGroup (in topological order) into the lightest batch.
-          // Safe because indepGroup has zero dependency edges to depGroup.
-          const orderedDep = [...depGroup].sort((a, b) => a.priority - b.priority);
-          let lightestIdx = 0;
-          let lightestDur = Infinity;
-          for (let i = 0; i < packed.length; i++) {
-            const d = packed[i].reduce((sum, c) => sum + c.estimatedDurationSec, 0);
-            if (d < lightestDur) {
-              lightestDur = d;
-              lightestIdx = i;
-            }
-          }
-          packed[lightestIdx] = [...orderedDep, ...packed[lightestIdx]];
-          batches = packed;
-        } else {
-          batches = chunkTopological(depGroup, 1);
-        }
+        // Seed the tiny depGroup into bin 0 BEFORE LPT packing so indepGroup balances around it
+        // instead of creating a heavy tail after packing.
+        const orderedDep = [...depGroup].sort((a, b) => a.priority - b.priority);
+        batches = packLpt(indepGroup, slots, [orderedDep]);
       } else {
         const depSlots = Math.max(
           1,
@@ -562,10 +577,12 @@ export async function buildMatrixLayer(
     for (const [batchIdx, batch] of batches.entries()) {
       const pkgs = batch.map((b) => b.pkg);
       const first = batch[0];
+      const allIndep = batch.every((b) => b.isArchAll);
+      const displayArch = allIndep ? 'all' : first.targetArch;
       const displayName =
         pkgs.length === 1
-          ? `${first.pkg}:${first.checkArch}`
-          : `batch-${batchIdx + 1} (${pkgs.length} pkgs):${first.checkArch}`;
+          ? `${first.pkg}:${displayArch}`
+          : `batch-${batchIdx + 1} (${pkgs.length} pkgs):${displayArch}`;
 
       shards.push({
         name: displayName,
@@ -582,8 +599,48 @@ export async function buildMatrixLayer(
         free_space: pkgs.length >= 4 || batch.some((b) => b.freeSpace),
         tmpfs: Math.max(...batch.map((b) => b.tmpfs)),
         force: batch.some((b) => b.force),
-        is_indep: first.isArchAll,
+        is_indep: allIndep,
       });
+    }
+  }
+
+  // Spread any absorbed arch-independent ('all') packages across the lightest concrete-arch shards
+  if (absorbedAllCandidates.length > 0) {
+    const lightShards = shards.filter((s) => !s.heavy && !s.is_indep);
+    if (lightShards.length > 0) {
+      const shardDur = new Map<MatrixShard, number>();
+      const candDur = new Map<string, number>();
+      for (const c of lightCandidates) {
+        const key = `${c.pkg}::${c.targetArch}`;
+        if (!candDur.has(key)) {
+          candDur.set(key, c.estimatedDurationSec);
+        }
+      }
+      for (const s of lightShards) {
+        const total = s.packages
+          .split(/\s+/)
+          .filter(Boolean)
+          .reduce((sum, p) => sum + (candDur.get(`${p}::${s.arch}`) ?? 0), 0);
+        shardDur.set(s, total);
+      }
+
+      const sortedAbsorbed = [...absorbedAllCandidates].sort(
+        (a, b) => b.estimatedDurationSec - a.estimatedDurationSec,
+      );
+      for (const cand of sortedAbsorbed) {
+        lightShards.sort((a, b) => (shardDur.get(a) ?? 0) - (shardDur.get(b) ?? 0));
+        const targetShard = lightShards[0];
+        const nextPkgs = [...targetShard.packages.split(/\s+/).filter(Boolean), cand.pkg];
+        targetShard.packages = nextPkgs.join(' ');
+        targetShard.name = targetShard.name.replace(/\(\d+ pkgs\)/, `(${nextPkgs.length} pkgs)`);
+        targetShard.cache = targetShard.cache || cand.cache;
+        targetShard.zram = Math.max(targetShard.zram, cand.zram);
+        targetShard.swap = Math.max(targetShard.swap, cand.swap);
+        targetShard.free_space = targetShard.free_space || cand.freeSpace || nextPkgs.length >= 4;
+        targetShard.tmpfs = Math.max(targetShard.tmpfs, cand.tmpfs);
+        targetShard.force = targetShard.force || cand.force;
+        shardDur.set(targetShard, (shardDur.get(targetShard) ?? 0) + cand.estimatedDurationSec);
+      }
     }
   }
 
@@ -605,7 +662,14 @@ export function splitMatrixByDeps(
     const pkgs = shard.packages.split(/\s+/).filter(Boolean);
     for (const pkg of pkgs) {
       providerIdx.set(`${pkg}::${shard.arch}`, i);
-      if (shard.is_indep) {
+      const pkgRecipe = dag.recipes[pkg];
+      const isPkgAll =
+        shard.is_indep ||
+        pkgRecipe?.arch === 'all' ||
+        (Array.isArray(pkgRecipe?.arches) &&
+          pkgRecipe.arches.length === 1 &&
+          pkgRecipe.arches[0] === 'all');
+      if (isPkgAll) {
         providerIdx.set(`${pkg}::all`, i);
       }
     }

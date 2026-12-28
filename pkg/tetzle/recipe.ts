@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'tetzle',
   version: '3.0.5',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

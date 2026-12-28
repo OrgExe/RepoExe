@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'fathom',
   version: '1.0',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',

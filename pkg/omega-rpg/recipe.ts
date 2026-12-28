@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'omega-rpg',
   version: '0.90-pa9',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'tui',

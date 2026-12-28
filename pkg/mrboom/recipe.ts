@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'mrboom',
   version: '5.3',
-  revision: 2,
+  revision: 3,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

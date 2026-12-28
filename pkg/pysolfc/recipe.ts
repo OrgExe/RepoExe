@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'pysolfc',
   version: '3.7.0',
-  revision: 2,
+  revision: 3,
   arch: 'all',
   component: 'gui',
   section: 'games',

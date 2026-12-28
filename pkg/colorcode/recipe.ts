@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'colorcode',
   version: '0.8.7',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   component: 'gui',
   section: 'games',

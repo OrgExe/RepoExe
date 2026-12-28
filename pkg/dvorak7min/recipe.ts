@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'dvorak7min',
   version: '1.6.1+repack',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'tui',

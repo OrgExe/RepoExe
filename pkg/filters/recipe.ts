@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'filters',
   version: '2.56',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'cli',

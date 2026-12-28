@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'sjaakii',
   version: '1.4.1',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'cli',

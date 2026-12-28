@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'ltris',
   version: '2.0.4',
-  revision: 2,
+  revision: 3,
   component: 'gui',
   section: 'games',
   interface: 'gui',

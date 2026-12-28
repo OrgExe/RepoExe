@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'colossal-cave-adventure',
   version: '1.22',
-  revision: 0,
+  revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',

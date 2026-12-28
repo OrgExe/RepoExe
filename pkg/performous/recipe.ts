@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'performous',
   version: '1.3.1',
-  revision: 3,
+  revision: 4,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

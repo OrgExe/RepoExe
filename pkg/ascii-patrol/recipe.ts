@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'ascii-patrol',
   version: '1.7',
-  revision: 2,
+  revision: 3,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',

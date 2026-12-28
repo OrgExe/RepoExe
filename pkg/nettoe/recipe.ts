@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'nettoe',
   version: '1.5.1',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   section: 'games',
   interface: 'tui',

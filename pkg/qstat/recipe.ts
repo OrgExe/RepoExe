@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'qstat',
   version: '2.18',
-  revision: 0,
+  revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',

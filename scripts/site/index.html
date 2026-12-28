@@ -35,7 +35,7 @@
             </div>
           </div>
           <p class="hero-subtitle">
-            Debian APT package repository built exclusively for Android Termux. Zero root required.
+            Debian APT package repository built exclusively for Android Termux.
           </p>
         </div>
       </header>
@@ -116,18 +116,34 @@
               ></div>
 
               <div class="controls-right">
-                <select id="archSelect" class="sort-select" aria-label="Filter by architecture">
-                  <option value="all">Arch: All</option>
-                </select>
-                <select id="sectionSelect" class="sort-select" aria-label="Filter by section">
-                  <option value="all">Section: All</option>
-                </select>
-                <select id="sortSelect" class="sort-select" aria-label="Sort packages">
-                  <option value="name">Sort: A–Z</option>
-                  <option value="name-desc">Sort: Z–A</option>
-                  <option value="downloads">Sort: Downloads</option>
-                  <option value="size">Sort: Smallest</option>
-                </select>
+                <div
+                  id="archDropdown"
+                  class="custom-select"
+                  data-dropdown="arch"
+                  aria-label="Filter by architecture"
+                ></div>
+                <div
+                  id="sectionDropdown"
+                  class="custom-select"
+                  data-dropdown="section"
+                  aria-label="Filter by section"
+                ></div>
+                <div
+                  id="sortDropdown"
+                  class="custom-select"
+                  data-dropdown="sort"
+                  aria-label="Sort packages"
+                ></div>
+                <button
+                  type="button"
+                  id="sortDirToggle"
+                  class="filter-pill sort-dir-btn"
+                  title="Toggle ascending/descending sort order"
+                  aria-label="Sort ascending"
+                  aria-pressed="false"
+                >
+                  ↑ Asc
+                </button>
                 <button
                   type="button"
                   id="tagsToggle"

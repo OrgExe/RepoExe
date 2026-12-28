@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -12,6 +12,7 @@ import {
   formatTagLabel,
   formatVersionDisplay,
   getPackageArches,
+  getPackageAverageSize,
   getPackageInterface,
   isSafeHttpUrl,
   type PackageItem,
@@ -176,25 +177,38 @@ describe('site frontend helpers', () => {
     expect(filterAndSortPackages(items, { tag: 'uitoolkit::ncurses' }).map((p) => p.name)).toEqual([
       'chess',
     ]);
-    expect(filterAndSortPackages(items, { sort: 'name-desc' }).map((p) => p.name)).toEqual([
-      'my-chess',
-      'chess',
-      'arch-all-tool',
-    ]);
-    expect(filterAndSortPackages(items, { sort: 'size' }).map((p) => p.name)).toEqual([
-      'chess',
-      'my-chess',
-      'arch-all-tool',
-    ]);
-    // Two unsized packages tie-break alphabetically (not NaN)
+    expect(
+      filterAndSortPackages(items, { sort: 'name', sortDir: 'desc' }).map((p) => p.name),
+    ).toEqual(['my-chess', 'chess', 'arch-all-tool']);
+    expect(
+      filterAndSortPackages(items, { sort: 'size', sortDir: 'asc' }).map((p) => p.name),
+    ).toEqual(['chess', 'my-chess', 'arch-all-tool']);
+    expect(
+      filterAndSortPackages(items, { sort: 'size', sortDir: 'desc' }).map((p) => p.name),
+    ).toEqual(['my-chess', 'chess', 'arch-all-tool']);
+    // Average size: 1 arch returns exact size; 3 arches returns sum / 3
+    expect(getPackageAverageSize(items[1])).toBe(1200);
+    expect(
+      getPackageAverageSize({
+        assets: [
+          { name: 'a.deb', arch: 'aarch64', size: 100, download_url: 'https://example.com/a.deb' },
+          { name: 'b.deb', arch: 'arm', size: 200, download_url: 'https://example.com/b.deb' },
+          { name: 'c.deb', arch: 'x86_64', size: 300, download_url: 'https://example.com/c.deb' },
+        ],
+      }),
+    ).toBe(200);
+    expect(getPackageAverageSize({ assets: [] })).toBeNull();
+    // Two unsized packages tie-break alphabetically (not NaN) in both directions
     const unsized: PackageItem[] = [
       { ...items[2], name: 'z-unsized' },
       { ...items[2], name: 'a-unsized' },
     ];
-    expect(filterAndSortPackages(unsized, { sort: 'size' }).map((p) => p.name)).toEqual([
-      'a-unsized',
-      'z-unsized',
-    ]);
+    expect(
+      filterAndSortPackages(unsized, { sort: 'size', sortDir: 'asc' }).map((p) => p.name),
+    ).toEqual(['a-unsized', 'z-unsized']);
+    expect(
+      filterAndSortPackages(unsized, { sort: 'size', sortDir: 'desc' }).map((p) => p.name),
+    ).toEqual(['a-unsized', 'z-unsized']);
     expect(filterAndSortPackages(items, { search: 'chess' }).map((p) => p.name)).toEqual([
       'chess',
       'my-chess',
@@ -223,6 +237,7 @@ describe('site frontend helpers', () => {
       section: 'games',
       tag: 'game::board:chess',
       sort: 'downloads',
+      sortDir: 'desc',
       view: 'list',
     });
     expect(parseFilterHash(hash)).toEqual({
@@ -232,7 +247,12 @@ describe('site frontend helpers', () => {
       section: 'games',
       tag: 'game::board:chess',
       sort: 'downloads',
+      sortDir: 'desc',
       view: 'list',
+    });
+    expect(parseFilterHash('#/?sort=name-desc')).toEqual({
+      sort: 'name',
+      sortDir: 'desc',
     });
     expect(
       buildFilterHash({
@@ -242,6 +262,7 @@ describe('site frontend helpers', () => {
         section: 'all',
         tag: 'all',
         sort: 'name',
+        sortDir: 'asc',
         view: 'grid',
       }),
     ).toBe('');
@@ -259,6 +280,9 @@ describe('buildSiteFrontend', () => {
       expect(existsSync(join(outDir, 'install'))).toBe(true);
       expect(existsSync(join(outDir, '.nojekyll'))).toBe(true);
       expect(existsSync(join(outDir, 'app.ts'))).toBe(false);
+      const html = readFileSync(join(outDir, 'index.html'), 'utf-8');
+      expect(html).toMatch(/href="style\.css\?v=[0-9a-f]{8}"/);
+      expect(html).toMatch(/src="app\.js\?v=[0-9a-f]{8}"/);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

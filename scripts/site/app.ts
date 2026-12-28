@@ -36,6 +36,7 @@ export interface PackageItem {
   replaces?: string[];
   verified_built?: boolean;
   assets?: PackageAsset[];
+  pacman_assets?: PackageAsset[];
   total_downloads?: number;
 }
 
@@ -1148,7 +1149,7 @@ function renderDetailPage(pkgName: string): void {
           <p class="detail-description">${escapeHtml(pkg.description || 'RepoExe compiled Termux package')}</p>
 
           <div class="detail-section">
-            <h3 class="section-title">Install Command (APT / Pacman)</h3>
+            <h3 class="section-title">Install Command</h3>
             <div class="pkg-install-cmd detail-cmd">
               <code>pkg i ${escapeHtml(pkg.name)}</code>
               <button type="button" class="term-btn" data-copy-pkg="${escapeHtml(pkg.name)}" title="Copy install command">
@@ -1159,10 +1160,6 @@ function renderDetailPage(pkgName: string): void {
                 <span>Copy</span>
               </button>
             </div>
-            <p class="install-hint" style="margin-top: 0.45rem;">
-              <span class="hint-bullet" aria-hidden="true">↳</span>
-              <span>Also works via <span class="term-hl">pacman -S ${escapeHtml(pkg.name)}</span> on Pacman installs.</span>
-            </p>
           </div>
 
           <div class="detail-section">
@@ -1200,6 +1197,46 @@ function renderDetailPage(pkgName: string): void {
                 .join('')}
             </div>
           </div>
+          ${
+            pkg.pacman_assets && pkg.pacman_assets.length > 0
+              ? `
+          <div class="detail-section">
+            <h3 class="section-title">Direct Downloads (.pkg.tar.zst from GitHub Releases)</h3>
+            <div class="download-buttons-grid">
+              ${pkg.pacman_assets
+                .map(
+                  (ast) => `
+                <a href="${escapeHtml(ast.download_url)}" class="asset-download-btn" download>
+                  <div class="asset-btn-content">
+                    <div class="asset-btn-header">
+                      <span class="asset-arch">${escapeHtml(ast.arch)}</span>
+                      ${ast.size_formatted && ast.size_formatted !== 'Release Asset' ? `<span class="asset-size">${escapeHtml(ast.size_formatted)}</span>` : ''}
+                    </div>
+                    <span class="asset-name">${escapeHtml(ast.name)}</span>
+                    <div class="asset-meta-row">
+                      <span class="asset-dl-count">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                          <polyline points="7 10 12 15 17 10"></polyline>
+                          <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        ${ast.download_count ?? 0} downloads
+                      </span>
+                    </div>
+                  </div>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                </a>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>`
+              : ''
+          }
 
           <div class="detail-section">
             <h3 class="section-title">Dependencies & Relations</h3>

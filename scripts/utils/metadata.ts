@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'nod
 import { dirname, join, resolve } from 'node:path';
 
 import { extractDebArch } from '../builders/debian.ts';
+import { formatPacmanVersion } from '../builders/pacman.ts';
 import { getExpectedAssetFilenames } from '../cli/prune.ts';
 import { parseRecipe } from '../core/parser.ts';
 import { formatDebianFilenameVersion } from '../core/version.ts';
@@ -47,6 +48,7 @@ export function generatePackagesJson(
         } else if (entry.isFile()) {
           if (
             publishableLocalAssets &&
+            !entry.name.endsWith('.pkg.tar.zst') &&
             !publishableLocalAssets.has(full) &&
             !publishableLocalAssets.has(entry.name)
           ) {
@@ -154,7 +156,61 @@ export function generatePackagesJson(
 
           const assets = Array.from(assetMap.values());
 
-          const totalDownloads = assets.reduce((acc, curr) => acc + (curr.download_count || 0), 0);
+          const pacmanAssetMap = new Map<string, Record<string, any>>();
+          const expectedPacPrefix = `${recipe.name}-${formatPacmanVersion(recipe).fullVersion}-`;
+          for (const [tag, tagAssets] of releaseAssetMap?.entries() ?? []) {
+            if (!tag.startsWith('pacman-')) {
+              continue;
+            }
+            for (const asset of tagAssets) {
+              if (
+                !asset.name.startsWith(expectedPacPrefix) ||
+                !asset.name.endsWith('.pkg.tar.zst')
+              ) {
+                continue;
+              }
+              const arch = asset.name
+                .slice(expectedPacPrefix.length, -'.pkg.tar.zst'.length)
+                .trim();
+              pacmanAssetMap.set(asset.name, {
+                name: asset.name,
+                arch: arch || 'any',
+                size: asset.size,
+                size_formatted: formatBytes(asset.size),
+                download_url: asset.browser_download_url,
+                download_count: asset.download_count || 0,
+              });
+            }
+          }
+          for (const [filename, fullPath] of availableFiles.entries()) {
+            if (
+              filename.startsWith(expectedPacPrefix) &&
+              filename.endsWith('.pkg.tar.zst') &&
+              !pacmanAssetMap.has(filename)
+            ) {
+              const arch = filename.slice(expectedPacPrefix.length, -'.pkg.tar.zst'.length).trim();
+              let size = 0;
+              try {
+                size = statSync(fullPath).size;
+              } catch {}
+              const comp = recipe.component || 'main';
+              const tagArch = arch === 'any' || !arch ? 'aarch64' : arch;
+              pacmanAssetMap.set(filename, {
+                name: filename,
+                arch: arch || 'any',
+                size,
+                size_formatted: formatBytes(size),
+                download_url: `https://github.com/OrgExe/RepoExe/releases/download/pacman-${comp}-${tagArch}/${filename}`,
+                download_count: 0,
+              });
+            }
+          }
+          const pacmanAssets = Array.from(pacmanAssetMap.values());
+
+          const totalDownloads = [...assets, ...pacmanAssets].reduce(
+            (acc, curr) => acc + (curr.download_count || 0),
+            0,
+          );
 
           items.push({
             name: recipe.name,
@@ -186,6 +242,7 @@ export function generatePackagesJson(
             replaces: recipe.replaces,
             verified_built: hasConfirmedOrLocalArchives,
             assets,
+            ...(pacmanAssets.length > 0 ? { pacman_assets: pacmanAssets } : {}),
             total_downloads: totalDownloads,
           });
         } catch {}

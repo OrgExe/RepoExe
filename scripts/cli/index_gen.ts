@@ -1239,6 +1239,29 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     if (!tag || tag.includes('@')) {
       continue;
     }
+    if (tag.startsWith('pacman-')) {
+      const pacAssets: ReleaseAssetInfo[] = [];
+      for (const asset of rel.assets || []) {
+        const name = asset.name || '';
+        const downloadUrl = asset.browser_download_url;
+        if (!name || !downloadUrl || !name.endsWith('.pkg.tar.zst')) {
+          continue;
+        }
+        if ('state' in asset && (asset as { state?: string }).state !== 'uploaded') {
+          continue;
+        }
+        pacAssets.push({
+          name,
+          size: typeof asset.size === 'number' ? asset.size : 0,
+          download_count: typeof asset.download_count === 'number' ? asset.download_count : 0,
+          browser_download_url: downloadUrl,
+        });
+      }
+      if (pacAssets.length > 0) {
+        assetMap.set(tag, pacAssets);
+      }
+      continue;
+    }
     const pkg = tag;
     const recipePath = join(pkgsDir, pkg, 'recipe.ts');
 

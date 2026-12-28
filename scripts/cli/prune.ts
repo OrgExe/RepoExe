@@ -191,7 +191,10 @@ export function isPackageReleaseTag(rel: ReleaseRecord, pkgsDir: string): boolea
   if (!tag || tag.includes('@')) {
     return false;
   }
-  if ((tag === 'apt' || tag.startsWith('apt-')) && !existsSync(join(pkgsDir, tag, 'recipe.ts'))) {
+  if (
+    (tag === 'apt' || tag.startsWith('apt-') || tag === 'pacman' || tag.startsWith('pacman-')) &&
+    !existsSync(join(pkgsDir, tag, 'recipe.ts'))
+  ) {
     return false;
   }
   const assets: Array<{ name?: string }> = rel.assets || [];

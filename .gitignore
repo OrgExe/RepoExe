@@ -8,6 +8,8 @@ output/
 artifacts/
 apt_staging/
 apt-releases/
+pacman_staging/
+pacman-releases/
 npm_staging/
 /site/
 

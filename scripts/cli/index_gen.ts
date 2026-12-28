@@ -3425,6 +3425,9 @@ export function publishFlatAptReleases(
 if (import.meta.main) {
   if (process.argv.includes('--publish-apt')) {
     publishFlatAptReleases();
+  } else if (process.argv.includes('--publish-pacman')) {
+    const { publishPacmanReleases } = await import('../builders/pacman_repo.ts');
+    publishPacmanReleases();
   } else {
     void prepareSite();
   }

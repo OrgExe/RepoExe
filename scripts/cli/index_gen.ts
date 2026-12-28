@@ -518,8 +518,12 @@ export function isRemoteAssetSatisfied(
   });
 }
 
-function fetchAllReleasesWithRetry(owner: string, repoName: string): Array<Record<string, any>> {
-  const snapshotPath = (process.env.RELEASES_SNAPSHOT_PATH || '').trim();
+function fetchAllReleasesWithRetry(
+  owner: string,
+  repoName: string,
+  useSnapshot: boolean = true,
+): Array<Record<string, any>> {
+  const snapshotPath = useSnapshot ? (process.env.RELEASES_SNAPSHOT_PATH || '').trim() : '';
   if (snapshotPath && existsSync(snapshotPath)) {
     try {
       const parsed = JSON.parse(readFileSync(snapshotPath, 'utf-8'));
@@ -1087,6 +1091,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   precomputedEntriesOut?: PrecomputedAptEntry[],
   fileIndexOut?: DebFileIndex,
   prefetchedReleases?: Array<Record<string, any>>,
+  useSnapshot: boolean = true,
 ): Promise<Map<string, ReleaseAssetInfo[]>> {
   const assetMap = new Map<string, ReleaseAssetInfo[]>();
   if (process.env.REPOEXE_SKIP_REMOTE === '1') {
@@ -1143,7 +1148,7 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     releases = prefetchedReleases;
   } else {
     try {
-      releases = fetchAllReleasesWithRetry(owner, repoName);
+      releases = fetchAllReleasesWithRetry(owner, repoName, useSnapshot);
     } catch (err) {
       throw new Error(
         err instanceof Error
@@ -3261,6 +3266,7 @@ export async function prepareSite(
           precomputedEntries,
           cachedFileIndex,
           releasesMutated ? undefined : prewarmedReleases,
+          !releasesMutated,
         );
       } catch (err: unknown) {
         throw new Error(

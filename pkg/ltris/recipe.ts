@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'ltris',
   version: '2.0.4',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -82,6 +82,7 @@ cp -R src/themes/Standard "\${DESTDIR}\${PREFIX}/share/ltris2/themes/"
 find "\${DESTDIR}\${PREFIX}/share/ltris2" -name 'Makefile*' -delete
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/ltris2"
 install -Dm644 src/empty.hscr "\${DESTDIR}\${PREFIX}/var/games/ltris2.hscr"
+install -Dm644 ltris2.desktop "\${DESTDIR}\${PREFIX}/share/applications/ltris2.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/ltris2" 2>/dev/null || true
 fi

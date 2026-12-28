@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'mrboom',
   version: '5.3',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
@@ -58,6 +58,7 @@ make -j4 \\
   mrboom
 `,
     install: `install -Dm755 mrboom "\${DESTDIR}\${PREFIX}/bin/mrboom" || exit $?
+install -Dm644 Assets/mrboom.desktop "\${DESTDIR}\${PREFIX}/share/applications/mrboom.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/mrboom" 2>/dev/null || true
 fi

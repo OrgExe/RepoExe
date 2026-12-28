@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'ascii-patrol',
   version: '1.7',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
@@ -42,6 +42,9 @@ TARGET_ARCH="" make -j4 \\
 `,
     install: `install -Dm755 asciipat "\${DESTDIR}\${PREFIX}/bin/asciipat"
 ln -sf asciipat "\${DESTDIR}\${PREFIX}/bin/ascii-patrol"
+mkdir -p "\${DESTDIR}\${PREFIX}/share/applications"
+sed "s|^Icon=.*|Icon=ascii-patrol|" snap/gui/ascii-patrol.desktop > "\${DESTDIR}\${PREFIX}/share/applications/ascii-patrol.desktop"
+chmod 644 "\${DESTDIR}\${PREFIX}/share/applications/ascii-patrol.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/asciipat" 2>/dev/null || true
 fi

@@ -9,6 +9,7 @@ export interface HealthReport {
   total_packages: number;
   valid_packages: number;
   invalid_packages: Array<{ package: string; error: string }>;
+  warnings: Array<{ package: string; warning: string }>;
   build_systems: Record<string, number>;
 }
 
@@ -16,6 +17,7 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
   let totalPackages = 0;
   let validPackages = 0;
   const invalidPackages: Array<{ package: string; error: string }> = [];
+  const warnings: Array<{ package: string; warning: string }> = [];
   const buildSystems: Record<string, number> = {};
 
   const shellBin = spawnSync('which', ['bash']).status === 0 ? 'bash' : 'sh';
@@ -125,6 +127,21 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
           }
         }
 
+        const isSharedLib = Array.isArray(recipe.tags) && recipe.tags.includes('role::shared-lib');
+        if (recipe.interface === 'gui' && !isSharedLib) {
+          const installScript = recipe.phases?.install || '';
+          const usesAutoInstall =
+            /make\b[^\n]*\binstall\b|ninja\b[^\n]*\binstall\b|cmake\s+--install|meson\s+install|pip\s+install|setup\.py\s+install/.test(
+              installScript,
+            );
+          if (!usesAutoInstall && !installScript.includes('.desktop')) {
+            warnings.push({
+              package: pkgName,
+              warning: `GUI recipe '${pkgName}' uses a manual install phase without installing a .desktop file`,
+            });
+          }
+        }
+
         validPackages++;
         const bs = recipe.build_system || 'custom';
         buildSystems[bs] = (buildSystems[bs] || 0) + 1;
@@ -144,10 +161,15 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
     );
   }
 
+  for (const w of warnings) {
+    console.warn(`⚠️  [Health Warning] ${w.package}: ${w.warning}`);
+  }
+
   return {
     total_packages: totalPackages,
     valid_packages: validPackages,
     invalid_packages: invalidPackages,
+    warnings,
     build_systems: buildSystems,
   };
 }

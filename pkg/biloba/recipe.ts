@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'biloba',
   version: '0.9.3',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -63,6 +63,7 @@ for d in common en es fr snd; do
 done
 find "\${DESTDIR}\${PREFIX}/share/biloba" -name 'Makefile*' -delete
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/biloba"
+install -Dm644 biloba_icon.png "\${DESTDIR}\${PREFIX}/share/pixmaps/biloba.png"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/biloba" "\${DESTDIR}\${PREFIX}/bin/biloba-server" 2>/dev/null || true
 fi

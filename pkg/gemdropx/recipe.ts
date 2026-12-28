@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'gemdropx',
   version: '0.9',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -44,6 +44,7 @@ SDL_LIBS="$(pkg-config --libs sdl SDL_mixer 2>/dev/null || echo "-L\${PREFIX}/li
 install -d "\${DESTDIR}\${PREFIX}/share/gemdropx"
 cp -R data/* "\${DESTDIR}\${PREFIX}/share/gemdropx/"
 chmod -R a+rX "\${DESTDIR}\${PREFIX}/share/gemdropx"
+install -Dm644 data/images/gemdropx-icon.xpm "\${DESTDIR}\${PREFIX}/share/pixmaps/gemdropx.xpm"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/gemdropx" 2>/dev/null || true
 fi

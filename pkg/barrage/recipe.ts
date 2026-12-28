@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'barrage',
   version: '1.0.8',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -50,6 +50,7 @@ cp -R src/gfx/*.bmp "\${DESTDIR}\${PREFIX}/share/barrage/gfx/"
 cp -R src/sounds/*.wav "\${DESTDIR}\${PREFIX}/share/barrage/sounds/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/barrage"
 install -Dm644 src/empty.hscr "\${DESTDIR}\${PREFIX}/var/games/barrage.hscr"
+install -Dm644 barrage.desktop "\${DESTDIR}\${PREFIX}/share/applications/barrage.desktop"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/barrage" 2>/dev/null || true
 fi

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'rockdodger',
   version: '1.1.4',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -52,6 +52,8 @@ cp -R data/images/* "\${DESTDIR}\${PREFIX}/share/rockdodger/images/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/rockdodger"
 install -d "\${DESTDIR}\${PREFIX}/var/games"
 install -Dm644 rockdodger.6 "\${DESTDIR}\${PREFIX}/share/man/man6/rockdodger.6"
+install -Dm644 rockdodger.desktop "\${DESTDIR}\${PREFIX}/share/applications/rockdodger.desktop"
+install -Dm644 rockdodger.icon.64x64.xpm "\${DESTDIR}\${PREFIX}/share/pixmaps/rockdodger.xpm"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/rockdodger" 2>/dev/null || true
 fi

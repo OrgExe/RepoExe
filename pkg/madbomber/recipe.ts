@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'madbomber',
   version: '0.2.5',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -44,6 +44,7 @@ SDL_LIBS="$(pkg-config --libs sdl SDL_image SDL_mixer 2>/dev/null || echo "-L\${
 install -d "\${DESTDIR}\${PREFIX}/share/madbomber"
 cp -R data/* "\${DESTDIR}\${PREFIX}/share/madbomber/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/madbomber"
+install -Dm644 data/images/icon.png "\${DESTDIR}\${PREFIX}/share/pixmaps/madbomber.png"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/madbomber" 2>/dev/null || true
 fi

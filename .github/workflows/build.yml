@@ -36,11 +36,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
-  pages: write
-  pull-requests: read
-  id-token: write
-  packages: read
+  contents: read
 
 jobs:
   generate-matrix:
@@ -56,6 +52,7 @@ jobs:
       prereq_matrix: ${{ steps.matrix.outputs.prereq_matrix }}
       skip_build: ${{ steps.matrix.outputs.skip_build }}
       skip_upload_test: ${{ steps.matrix.outputs.skip_upload_test }}
+      reused_count: ${{ steps.matrix.outputs.reused_count }}
       should_publish: ${{ steps.decision.outputs.should_publish }}
       docker_changed: ${{ steps.decision.outputs.docker_changed }}
     steps:
@@ -116,6 +113,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           JSON_OUT="$(bun run shards)"
+          REUSED_COUNT=0
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            printf '%s\n' "$JSON_OUT" > raw_matrix.json
+            bun scripts/cli/reuse_pr_artifacts.ts \
+              --matrix-json raw_matrix.json \
+              --out-matrix filtered_matrix.json \
+              --out-dir reused_artifacts
+            JSON_OUT="$(cat filtered_matrix.json)"
+            REUSED_COUNT="$(echo "$JSON_OUT" | jq -r '.reused_count // 0')"
+          fi
           PREREQ_MATRIX="$(echo "$JSON_OUT" | jq -c '.prereq_matrix // []')"
           MATRIX="$(echo "$JSON_OUT" | jq -c '.matrix // []')"
           SKIP_BUILD="$(echo "$JSON_OUT" | jq -r '.skip_build // false')"
@@ -125,7 +132,17 @@ jobs:
             echo "matrix=${MATRIX}"
             echo "skip_build=${SKIP_BUILD}"
             echo "skip_upload_test=${SKIP_UPLOAD_TEST}"
+            echo "reused_count=${REUSED_COUNT}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Upload Reused PR Artifacts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.matrix.outputs.reused_count != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: reused-pr-artifacts
+          path: reused_artifacts/
+          retention-days: 1
+          if-no-files-found: ignore
 
   lint-audit:
     name: Lint
@@ -288,6 +305,9 @@ jobs:
   build-prereqs:
     name: '${{ matrix.name }} (prereq)'
     needs: [generate-matrix, lint-audit, check, format, audit, test-suite]
+    permissions:
+      contents: read
+      packages: read
     if: >-
       ${{ !inputs.skip_build
       && needs.generate-matrix.outputs.skip_build != 'true'
@@ -405,6 +425,9 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build-prereqs]
+    permissions:
+      contents: read
+      packages: read
     if: >-
       ${{ !cancelled()
       && needs.generate-matrix.result == 'success'
@@ -758,7 +781,7 @@ jobs:
         with:
           name: "package-artifact-${{ matrix.package }}-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}"
           path: output_validated/
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: ignore
 
       - name: Save Build Log Artifact
@@ -811,6 +834,11 @@ jobs:
   publish-site:
     name: Publish
     needs: [generate-matrix, lint-audit, check, format, audit, test-suite, build-prereqs, build]
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+      id-token: write
     if: needs.generate-matrix.outputs.should_publish == 'true' && !cancelled() && needs.lint-audit.result == 'success' && needs.check.result == 'success' && needs.format.result == 'success' && needs.audit.result == 'success' && needs.test-suite.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'failure' || (needs.build.result == 'skipped' && (inputs.skip_build || needs.generate-matrix.outputs.matrix == '[]')))
     concurrency:
       group: release-inventory-publish
@@ -824,6 +852,14 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: package-artifact-*
+          path: artifacts
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Download Reused PR Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: reused-pr-artifacts
           path: artifacts
           merge-multiple: true
         continue-on-error: true
@@ -917,6 +953,9 @@ jobs:
   deploy-pages:
     name: Deploy
     needs: [publish-site]
+    permissions:
+      pages: write
+      id-token: write
     if: ${{ !cancelled() && needs.publish-site.result == 'success' }}
     environment:
       name: github-pages

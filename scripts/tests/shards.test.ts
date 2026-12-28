@@ -88,7 +88,10 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
       });
     }
 
-    const shards = await buildMatrixLayer(targetNames, 'pkg', dag, true, 2);
+    const timings = new Map<string, Record<string, number>>(
+      targetNames.map((name): [string, Record<string, number>] => [name, { aarch64: 120 }]),
+    );
+    const shards = await buildMatrixLayer(targetNames, 'pkg', dag, true, 2, timings);
     expect(shards.length).toBe(2);
     for (const s of shards) {
       expect(s.packages.split(' ').length).toBe(6);
@@ -302,12 +305,12 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     const timings = new Map<string, Record<string, number>>([
       ['dep-a', { aarch64: 20 }],
       ['dep-b', { aarch64: 20 }],
-      ['indep-0', { aarch64: 300 }],
-      ['indep-1', { aarch64: 300 }],
-      ['indep-2', { aarch64: 40 }],
-      ['indep-3', { aarch64: 40 }],
-      ['indep-4', { aarch64: 40 }],
-      ['indep-5', { aarch64: 40 }],
+      ['indep-0', { aarch64: 900 }],
+      ['indep-1', { aarch64: 900 }],
+      ['indep-2', { aarch64: 200 }],
+      ['indep-3', { aarch64: 200 }],
+      ['indep-4', { aarch64: 200 }],
+      ['indep-5', { aarch64: 200 }],
     ]);
 
     // 1. Single-slot batch of 8 light packages should auto-enable free_space
@@ -387,5 +390,27 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
         .reduce((sum, p) => sum + (timings.get(p)?.[s.arch] ?? timings.get(p)?.all ?? 0) + 15, 0);
     const diff = Math.abs(estOf(shards[0]) - estOf(shards[1]));
     expect(diff).toBeLessThanOrEqual(450);
+  });
+
+  test('caps light slots via target-makespan against heaviest build', async (): Promise<void> => {
+    const dag = new DependencyGraph('pkg');
+    dag.registerRecipe(
+      createRecipe({ name: 'heavy-one', version: '1.0.0', arches: ['aarch64'], heavy_build: true }),
+    );
+    const lights: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const name = `mk-light-${i}`;
+      lights.push(name);
+      dag.registerRecipe(createRecipe({ name, version: '1.0.0', arches: ['aarch64'], deps: [] }));
+    }
+    const timings = new Map<string, Record<string, number>>([
+      ['heavy-one', { aarch64: 3600 }],
+      ...lights.map((n): [string, Record<string, number>] => [n, { aarch64: 400 }]),
+    ]);
+    // heavy = 3615s -> target = 2892s; 6 * 415s = 2490s <= target -> 1 light slot (not 6!)
+    const shards = await buildMatrixLayer(['heavy-one', ...lights], 'pkg', dag, true, 10, timings);
+    expect(shards).toHaveLength(2);
+    expect(shards.filter((s) => s.heavy)).toHaveLength(1);
+    expect(shards.filter((s) => !s.heavy)).toHaveLength(1);
   });
 });

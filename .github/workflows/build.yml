@@ -105,14 +105,6 @@ jobs:
             echo "docker_changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Generate GitHub App Token
-        id: app_token
-        if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/create-github-app-token@v3.5.0
-        with:
-          client-id: ${{ vars.REPOEXE_CLIENT_ID }}
-          private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
-
       - name: Generate Matrix Shards
         id: matrix
         env:
@@ -120,7 +112,8 @@ jobs:
           FORCE_REBUILD: ${{ inputs.force }}
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASES_SNAPSHOT_OUT: releases_snapshot.json
         run: |
           JSON_OUT="$(bun run shards)"
           REUSED_COUNT=0
@@ -144,6 +137,15 @@ jobs:
             echo "skip_upload_test=${SKIP_UPLOAD_TEST}"
             echo "reused_count=${REUSED_COUNT}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Upload Releases Snapshot
+        if: always() && hashFiles('releases_snapshot.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: releases-snapshot
+          path: releases_snapshot.json
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Upload Reused PR Artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.matrix.outputs.reused_count != '0'
@@ -926,11 +928,19 @@ jobs:
           client-id: ${{ vars.REPOEXE_CLIENT_ID }}
           private-key: ${{ secrets.REPOEXE_APP_PRIVATE_KEY }}
 
+      - name: Download Releases Snapshot
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: releases-snapshot
+          path: .
+
       - name: Build Full Site & Repository Indexes
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           REQUIRE_APT_SIGNING: 'true'
+          RELEASES_SNAPSHOT_PATH: releases_snapshot.json
         run: |
           bun run index
 

@@ -519,6 +519,23 @@ export function isRemoteAssetSatisfied(
 }
 
 function fetchAllReleasesWithRetry(owner: string, repoName: string): Array<Record<string, any>> {
+  const snapshotPath = (process.env.RELEASES_SNAPSHOT_PATH || '').trim();
+  if (snapshotPath && existsSync(snapshotPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(snapshotPath, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        console.log(
+          `Using cached releases snapshot (${parsed.length} releases) from ${snapshotPath}`,
+        );
+        return parsed as Array<Record<string, any>>;
+      }
+    } catch (err) {
+      console.warn(
+        `::warning:: Failed to read releases snapshot at ${snapshotPath}, falling back to GitHub API: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
   const maxAttempts = 3;
   let lastStderr = '';
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

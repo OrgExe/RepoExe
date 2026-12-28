@@ -8,6 +8,7 @@ import {
   buildFilterHash,
   escapeHtml,
   filterAndSortPackages,
+  formatCompactNumber,
   formatDebianVersion,
   formatTagLabel,
   formatVersionDisplay,
@@ -177,6 +178,20 @@ describe('site frontend helpers', () => {
     expect(filterAndSortPackages(items, { tag: 'uitoolkit::ncurses' }).map((p) => p.name)).toEqual([
       'chess',
     ]);
+    expect(
+      filterAndSortPackages(items, { tag: 'game::board:chess,uitoolkit::ncurses' }).map(
+        (p) => p.name,
+      ),
+    ).toEqual(['chess']);
+    expect(
+      filterAndSortPackages(items, { tag: 'game::board:chess,uitoolkit::sdl' }).map((p) => p.name),
+    ).toEqual([]);
+    expect(formatCompactNumber(0)).toBe('0');
+    expect(formatCompactNumber(999)).toBe('999');
+    expect(formatCompactNumber(1000)).toBe('1K');
+    expect(formatCompactNumber(6599)).toBe('6.6K');
+    expect(formatCompactNumber(125400)).toBe('125K');
+    expect(formatCompactNumber(1_500_000)).toBe('1.5M');
     expect(
       filterAndSortPackages(items, { sort: 'name', sortDir: 'desc' }).map((p) => p.name),
     ).toEqual(['my-chess', 'chess', 'arch-all-tool']);

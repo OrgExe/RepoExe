@@ -32,6 +32,13 @@
               <span class="term-pill"><span class="pill-dot"></span>APT (.deb)</span>
               <span class="term-pill">Bionic libc</span>
               <span class="term-pill">Signed</span>
+              <button
+                type="button"
+                id="repoDownloadsPill"
+                class="term-pill term-pill-btn"
+                title="Total downloads across all packages"
+                hidden
+              ></button>
             </div>
           </div>
           <p class="hero-subtitle">
@@ -217,6 +224,7 @@
       </footer>
     </div>
 
+    <div id="copyToast" class="copy-toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="app.js"></script>
   </body>
 </html>

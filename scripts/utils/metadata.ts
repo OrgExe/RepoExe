@@ -205,7 +205,29 @@ export function generatePackagesJson(
               });
             }
           }
-          const pacmanAssets = Array.from(pacmanAssetMap.values());
+          const archRank = (a: string): number => {
+            const norm = a.toLowerCase();
+            if (norm === 'aarch64' || norm === 'arm64') {
+              return 0;
+            }
+            if (norm === 'arm' || norm === 'armv7h' || norm === 'armv7l' || norm === 'armhf') {
+              return 1;
+            }
+            if (norm === 'x86_64' || norm === 'amd64') {
+              return 2;
+            }
+            if (norm === 'i686' || norm === 'i386') {
+              return 3;
+            }
+            if (norm === 'all' || norm === 'any') {
+              return 4;
+            }
+            return 5;
+          };
+          assets.sort((a, b) => archRank(a.arch) - archRank(b.arch));
+          const pacmanAssets = Array.from(pacmanAssetMap.values()).sort(
+            (a, b) => archRank(a.arch) - archRank(b.arch),
+          );
 
           const totalDownloads = [...assets, ...pacmanAssets].reduce(
             (acc, curr) => acc + (curr.download_count || 0),

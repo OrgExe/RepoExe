@@ -1003,8 +1003,9 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token || github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          RELEASES_SNAPSHOT_PATH: releases_snapshot.json
         run: |
-          bun scripts/builders/pacman_repo.ts --build --dir artifacts --out pacman-releases
+          bun scripts/builders/pacman.ts --build --dir artifacts --out pacman-releases
           if compgen -G "pacman-releases/pacman-*" >/dev/null; then
             bun scripts/cli/index_gen.ts --publish-pacman
           else

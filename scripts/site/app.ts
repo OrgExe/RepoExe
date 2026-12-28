@@ -215,11 +215,14 @@ export function getPackageArches(pkg: Pick<PackageItem, 'arch' | 'arches' | 'ass
   return Array.from(seen);
 }
 
-export function getPackageAverageSize(pkg: Pick<PackageItem, 'assets'>): number | null {
-  if (!Array.isArray(pkg.assets) || pkg.assets.length === 0) return null;
+export function getPackageAverageSize(
+  pkg: Pick<PackageItem, 'assets' | 'pacman_assets'>,
+): number | null {
+  const combined = [...(pkg.assets || []), ...(pkg.pacman_assets || [])];
+  if (combined.length === 0) return null;
   let sum = 0;
   let count = 0;
-  for (const ast of pkg.assets) {
+  for (const ast of combined) {
     if (typeof ast.size === 'number' && ast.size > 0) {
       sum += ast.size;
       count += 1;
@@ -1163,80 +1166,81 @@ function renderDetailPage(pkgName: string): void {
           </div>
 
           <div class="detail-section">
-            <h3 class="section-title">Direct Downloads (.deb from GitHub Releases)</h3>
+            <h3 class="section-title">Direct Downloads (GitHub Releases)</h3>
             <div class="download-buttons-grid">
-              ${assets
-                .map(
-                  (ast) => `
-                <a href="${escapeHtml(ast.download_url)}" class="asset-download-btn" download>
-                  <div class="asset-btn-content">
-                    <div class="asset-btn-header">
-                      <span class="asset-arch">${escapeHtml(ast.arch)}</span>
-                      ${ast.size_formatted && ast.size_formatted !== 'Release Asset' ? `<span class="asset-size">${escapeHtml(ast.size_formatted)}</span>` : ''}
-                    </div>
-                    <span class="asset-name">${escapeHtml(ast.name)}</span>
-                    <div class="asset-meta-row">
-                      <span class="asset-dl-count">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                          <polyline points="7 10 12 15 17 10"></polyline>
-                          <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
-                        ${ast.download_count ?? 0} downloads
-                      </span>
-                    </div>
-                  </div>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                  </svg>
-                </a>
-              `,
-                )
-                .join('')}
+              ${(() => {
+                const normArch = (raw: string): string => {
+                  const a = (raw || '').toLowerCase();
+                  if (a === 'arm64' || a === 'aarch64') return 'aarch64';
+                  if (a === 'arm' || a === 'armv7h' || a === 'armv7l' || a === 'armhf')
+                    return 'arm';
+                  if (a === 'amd64' || a === 'x86_64') return 'x86_64';
+                  if (a === 'i386' || a === 'i686') return 'i686';
+                  if (a === 'all' || a === 'any') return 'all';
+                  return a || 'aarch64';
+                };
+                const archRank = (a: string): number => {
+                  if (a === 'aarch64') return 0;
+                  if (a === 'arm') return 1;
+                  if (a === 'x86_64') return 2;
+                  if (a === 'i686') return 3;
+                  if (a === 'all') return 4;
+                  return 5;
+                };
+                const dlIcon = `<svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
+                const grouped = new Map<string, { apt: PackageAsset[]; pacman: PackageAsset[] }>();
+                for (const ast of assets) {
+                  const key = normArch(ast.arch);
+                  const entry = grouped.get(key) || { apt: [], pacman: [] };
+                  entry.apt.push(ast);
+                  grouped.set(key, entry);
+                }
+                for (const ast of pkg.pacman_assets || []) {
+                  const key = normArch(ast.arch);
+                  const entry = grouped.get(key) || { apt: [], pacman: [] };
+                  entry.pacman.push(ast);
+                  grouped.set(key, entry);
+                }
+                return Array.from(grouped.entries())
+                  .sort(([a], [b]) => archRank(a) - archRank(b))
+                  .map(([archKey, grp]) => {
+                    const totalArchDl = [...grp.apt, ...grp.pacman].reduce(
+                      (acc, ast) => acc + (ast.download_count ?? 0),
+                      0,
+                    );
+                    const renderRow = (ast: PackageAsset, kind: 'apt' | 'pac'): string => {
+                      const label = kind === 'apt' ? 'APT' : 'PAC';
+                      const sizeStr =
+                        ast.size_formatted && ast.size_formatted !== 'Release Asset'
+                          ? ast.size_formatted
+                          : '';
+                      const dlCount = ast.download_count ?? 0;
+                      return `
+                        <a href="${escapeHtml(ast.download_url)}" class="arch-dl-row ${kind}" download>
+                          <span class="arch-dl-row-left">
+                            <span class="arch-dl-pill ${kind}">${label}</span>
+                            <span class="arch-dl-fname" title="${escapeHtml(ast.name)}">${escapeHtml(ast.name)}</span>
+                          </span>
+                          <span class="arch-dl-row-right">
+                            ${sizeStr ? `<span>${escapeHtml(sizeStr)}</span>` : ''}
+                            <span class="arch-dl-count-inline">${dlIcon}<span>${dlCount}</span></span>
+                          </span>
+                        </a>`;
+                    };
+                    return `
+                      <div class="arch-dl-card">
+                        <div class="arch-dl-card-top">
+                          <span class="asset-arch">${escapeHtml(archKey)}</span>
+                          <span class="arch-dl-total">${dlIcon}<span>${totalArchDl.toLocaleString()}</span></span>
+                        </div>
+                        ${grp.apt.map((ast) => renderRow(ast, 'apt')).join('')}
+                        ${grp.pacman.map((ast) => renderRow(ast, 'pac')).join('')}
+                      </div>`;
+                  })
+                  .join('');
+              })()}
             </div>
           </div>
-          ${
-            pkg.pacman_assets && pkg.pacman_assets.length > 0
-              ? `
-          <div class="detail-section">
-            <h3 class="section-title">Direct Downloads (.pkg.tar.zst from GitHub Releases)</h3>
-            <div class="download-buttons-grid">
-              ${pkg.pacman_assets
-                .map(
-                  (ast) => `
-                <a href="${escapeHtml(ast.download_url)}" class="asset-download-btn" download>
-                  <div class="asset-btn-content">
-                    <div class="asset-btn-header">
-                      <span class="asset-arch">${escapeHtml(ast.arch)}</span>
-                      ${ast.size_formatted && ast.size_formatted !== 'Release Asset' ? `<span class="asset-size">${escapeHtml(ast.size_formatted)}</span>` : ''}
-                    </div>
-                    <span class="asset-name">${escapeHtml(ast.name)}</span>
-                    <div class="asset-meta-row">
-                      <span class="asset-dl-count">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                          <polyline points="7 10 12 15 17 10"></polyline>
-                          <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
-                        ${ast.download_count ?? 0} downloads
-                      </span>
-                    </div>
-                  </div>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                  </svg>
-                </a>
-              `,
-                )
-                .join('')}
-            </div>
-          </div>`
-              : ''
-          }
 
           <div class="detail-section">
             <h3 class="section-title">Dependencies & Relations</h3>

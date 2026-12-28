@@ -40,8 +40,14 @@ _rce_setup_python_crossenv() {
   fi
 
   if [ ! -d "${_rce_crossenv_dir}" ]; then
+    _rce_cc="${CC_BIN:-${CC:-}}"
+    if [ -n "${_rce_cc}" ]; then
+      set -- --cc "${_rce_cc}" "${_rce_target_py}" "${_rce_crossenv_dir}"
+    else
+      set -- "${_rce_target_py}" "${_rce_crossenv_dir}"
+    fi
     PYTHONPATH="${_rce_crossenv_src}${PYTHONPATH:+:${PYTHONPATH}}" \
-      "${_rce_host_py}" -m crossenv "${_rce_target_py}" "${_rce_crossenv_dir}" || {
+      "${_rce_host_py}" -m crossenv "$@" || {
       echo "Error: crossenv creation failed for ${_rce_target_py}" >&2
       return 1
     }
@@ -83,7 +89,7 @@ _rce_setup_python_crossenv "$@"
 _rce_rc=$?
 unset -f _rce_setup_python_crossenv
 unset _rce_crossenv_dir _rce_prefix _rce_target_py _rce_host_py _rce_crossenv_src \
-  _rce_wheels_dir _rce_host_ver _rce_cross_bin _rce_filtered_path _rce_sysconfig_mod \
+  _rce_wheels_dir _rce_host_ver _rce_cc _rce_cross_bin _rce_filtered_path _rce_sysconfig_mod \
   _rce_build_site _rce_sysconfig_dst
 if [ "${_rce_rc}" -ne 0 ]; then
   unset _rce_rc

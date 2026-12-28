@@ -34,7 +34,7 @@ write_pacman_conf() {
     [ -n "$c" ] || continue
     cat << PEOF >> "$PACMAN_CONF_FILE"
 [pacman-${c}]
-Server = https://github.com/OrgExe/RepoExe/releases/download/\$repo
+Server = https://github.com/OrgExe/RepoExe/releases/download/\$repo-\$arch
 SigLevel = Optional TrustAll
 
 PEOF

@@ -182,8 +182,8 @@ Components: gui main
       },
     ]);
     const combined = formatCombinedDriftMarkdown([], pacDrift);
-    expect(combined).toContain('### Pacman');
-    expect(combined).toContain('`tool`');
-    expect(combined).not.toContain('### APT');
+    expect(combined).toContain('| Package | APT | Pacman |');
+    expect(combined).toContain('| `tool` | ✅ | ❌ aarch64 |');
+    expect(combined).toContain('APT: 0 · Pacman: 1 package(s) out of sync');
   });
 });

@@ -606,11 +606,24 @@ export function splitMatrixByDeps(
       if (!recipe) {
         continue;
       }
-      const deps = dag.getRecipeDepNames(recipe, shard.arch, true, true);
-      for (const dep of deps) {
-        const idx = providerIdx.get(`${dep}::${shard.arch}`) ?? providerIdx.get(`${dep}::all`);
-        if (idx !== undefined && idx !== i) {
-          prereqIndices.add(idx);
+      const buildDeps = extractAllPackageNames(parseDependencyList(recipe.build_deps || []));
+      for (const dep of buildDeps) {
+        const owners = new Set<string>();
+        if (dag.recipes[dep]) {
+          owners.add(dep);
+        }
+        if (dag.subpackageMap[dep]) {
+          owners.add(dag.subpackageMap[dep]);
+        }
+        for (const prov of dag.providersMap[dep] || []) {
+          owners.add(prov.owner);
+        }
+        for (const owner of owners) {
+          const idx =
+            providerIdx.get(`${owner}::${shard.arch}`) ?? providerIdx.get(`${owner}::all`);
+          if (idx !== undefined && idx !== i) {
+            prereqIndices.add(idx);
+          }
         }
       }
     }

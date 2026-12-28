@@ -26,7 +26,7 @@ cp -a . "\${HOSTBUILD_DIR}/src/"
 
 (
   cd "\${HOSTBUILD_DIR}/src"
-  unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
+  unset DESTDIR CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
   export PATH="/usr/bin:/bin:/usr/local/bin"
   ./configure \\
     --prefix="\${HOSTBUILD_DIR}/host-ocaml" \\
@@ -51,11 +51,13 @@ export RANLIB="\${RANLIB_BIN}"
 export STRIP="\${STRIP_BIN}"
 export LDFLAGS="\${LDFLAGS:-} -lm"
 
+BUILD_TRIPLE="$(gcc -dumpmachine)"
 ./configure \\
   --prefix="\${PREFIX}" \\
   --mandir="\${PREFIX}/share/man" \\
   --disable-ocamldoc \\
   --without-zstd \\
+  --build="\${BUILD_TRIPLE}" \\
   --target="\${HOST_TRIPLE}" \\
   TARGET_LIBDIR="\${PREFIX}/lib/ocaml" \\
   PARTIALLD="ld -r" \\

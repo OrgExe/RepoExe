@@ -204,7 +204,7 @@ code {
   font-size: 0.72rem;
   color: var(--text-dim);
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.35rem;
 }
 

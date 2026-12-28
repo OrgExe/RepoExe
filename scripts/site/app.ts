@@ -1148,7 +1148,7 @@ function renderDetailPage(pkgName: string): void {
           <p class="detail-description">${escapeHtml(pkg.description || 'RepoExe compiled Termux package')}</p>
 
           <div class="detail-section">
-            <h3 class="section-title">Install Command</h3>
+            <h3 class="section-title">Install Command (APT / Pacman)</h3>
             <div class="pkg-install-cmd detail-cmd">
               <code>pkg i ${escapeHtml(pkg.name)}</code>
               <button type="button" class="term-btn" data-copy-pkg="${escapeHtml(pkg.name)}" title="Copy install command">
@@ -1159,6 +1159,10 @@ function renderDetailPage(pkgName: string): void {
                 <span>Copy</span>
               </button>
             </div>
+            <p class="install-hint" style="margin-top: 0.45rem;">
+              <span class="hint-bullet" aria-hidden="true">↳</span>
+              <span>Also works via <span class="term-hl">pacman -S ${escapeHtml(pkg.name)}</span> on Pacman installs.</span>
+            </p>
           </div>
 
           <div class="detail-section">

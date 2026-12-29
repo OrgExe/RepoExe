@@ -397,10 +397,17 @@ jobs:
           EXTRA_ARGS=()
           [ -n "${BUILD_FORCE}" ] && EXTRA_ARGS+=("${BUILD_FORCE}")
           BUILD_FAILED=0
+          APPARMOR_OPTS=()
+          if command -v apparmor_parser >/dev/null 2>&1 && [ -f scripts/docker/apparmor-repoexe-builder ] && sudo apparmor_parser -r -W scripts/docker/apparmor-repoexe-builder 2>/dev/null; then
+            APPARMOR_OPTS=(--security-opt apparmor=repoexe-builder)
+          fi
           for p in "${PKG_LIST[@]}"; do
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
             if ! docker run --rm --init \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
+              --cap-drop ALL \
+              --security-opt no-new-privileges:true \
+              --pids-limit 4096 \
+              "${APPARMOR_OPTS[@]}" \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
               --workdir /home/builder/RepoExe \
               --env GH_TOKEN="${GH_TOKEN}" \
@@ -415,6 +422,10 @@ jobs:
             rm -rf "build/build_${p}/src" 2>/dev/null || true
           done
           exit "${BUILD_FAILED}"
+
+      - name: AppArmor Logs
+        if: failure()
+        run: sudo dmesg | grep -i apparmor | tail -n 50 || true
 
       - name: Upload Prerequisite Package Artifact
         if: '!cancelled()'
@@ -615,12 +626,19 @@ jobs:
           trap 'kill "$MEM_MON_PID" 2>/dev/null || true' EXIT
 
           BUILD_FAILED=0
+          APPARMOR_OPTS=()
+          if command -v apparmor_parser >/dev/null 2>&1 && [ -f scripts/docker/apparmor-repoexe-builder ] && sudo apparmor_parser -r -W scripts/docker/apparmor-repoexe-builder 2>/dev/null; then
+            APPARMOR_OPTS=(--security-opt apparmor=repoexe-builder)
+          fi
           for p in "${PKG_LIST[@]}"; do
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
             echo "=== STAGE: COMPILE & PACK (${p} [${TARGET_ARCH}]) ===" >> "${PKG_LOG}"
             echo "--- Compiling & Packing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
             if ! docker run --rm --init \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
+              --cap-drop ALL \
+              --security-opt no-new-privileges:true \
+              --pids-limit 4096 \
+              "${APPARMOR_OPTS[@]}" \
               "${TMPFS_ARGS[@]}" \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
               --workdir /home/builder/RepoExe \
@@ -735,11 +753,19 @@ jobs:
           fi
 
           TEST_FAILED=0
+          APPARMOR_OPTS=()
+          if command -v apparmor_parser >/dev/null 2>&1 && [ -f scripts/docker/apparmor-repoexe-builder ] && sudo apparmor_parser -r -W scripts/docker/apparmor-repoexe-builder 2>/dev/null; then
+            APPARMOR_OPTS=(--security-opt apparmor=repoexe-builder)
+          fi
           for p in "${PKG_LIST[@]}"; do
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
             echo "=== STAGE: TEST (${p} [${TARGET_ARCH}]) ===" >> "${PKG_LOG}"
             echo "--- Smoke Testing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
             if ! docker run --rm --init \
+              --cap-drop ALL \
+              --security-opt no-new-privileges:true \
+              --pids-limit 4096 \
+              "${APPARMOR_OPTS[@]}" \
               --volume /var/run/docker.sock:/var/run/docker.sock \
               "${TMPFS_ARGS[@]}" \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
@@ -775,6 +801,12 @@ jobs:
             exit 0
           fi
           docker run --rm \
+            --network none \
+            --read-only \
+            --tmpfs /tmp:nosuid,nodev,size=256m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --pids-limit 512 \
             --env PATH="/data/data/com.termux/files/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
             --volume "${{ github.workspace }}/output_validated:/pkgs:ro" \
             "$PACMAN_TESTER" \
@@ -787,6 +819,10 @@ jobs:
               done
             '
           echo "✓ Verified ${#pkgs[@]} Pacman package archive(s)."
+
+      - name: AppArmor Logs
+        if: failure()
+        run: sudo dmesg | grep -i apparmor | tail -n 50 || true
 
       - name: Fix Cache Permissions Before Save
         if: matrix.cache && always()

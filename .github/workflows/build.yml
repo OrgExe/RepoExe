@@ -922,7 +922,7 @@ jobs:
 
       - name: Generate GitHub App Token
         id: app_token
-        if: vars.REPOEXE_APP_ID != '' && env.APP_KEY_AVAILABLE == 'true'
+        if: vars.REPOEXE_CLIENT_ID != '' && env.APP_KEY_AVAILABLE == 'true'
         uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.REPOEXE_CLIENT_ID }}

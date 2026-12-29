@@ -219,4 +219,42 @@ describe('verifyExtractedShard', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('includes non-empty .pkg.tar.zst archives and rejects empty ones', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reuse-test-'));
+    try {
+      const debContent = Buffer.from('fake-deb-content');
+      const digest = createHash('sha256').update(debContent).digest('hex');
+      const debName = 'foo_1.0.0_all.deb';
+      const pkgName = 'foo-1.0.0-1-any.pkg.tar.zst';
+      const metaName = 'foo_aarch64_metadata.json';
+      writeFileSync(join(dir, debName), debContent);
+      writeFileSync(join(dir, pkgName), Buffer.from('fake-pacman-content'));
+      writeFileSync(
+        join(dir, metaName),
+        JSON.stringify({
+          name: 'foo',
+          version: '1.0.0',
+          revision: 0,
+          arch: 'aarch64',
+          state_hash: 'hash123',
+          archive_digest: digest,
+        }),
+      );
+      const res = verifyExtractedShard(dir, [
+        { name: 'foo', version: '1.0.0', revision: 0, arch: 'aarch64', state_hash: 'hash123' },
+      ]);
+      expect(res.ok).toBe(true);
+      expect(res.filesToCopy.sort()).toEqual([debName, metaName, pkgName].sort());
+
+      writeFileSync(join(dir, pkgName), Buffer.alloc(0));
+      const emptyRes = verifyExtractedShard(dir, [
+        { name: 'foo', version: '1.0.0', revision: 0, arch: 'aarch64', state_hash: 'hash123' },
+      ]);
+      expect(emptyRes.ok).toBe(false);
+      expect(emptyRes.reason).toContain('empty .pkg.tar.zst');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

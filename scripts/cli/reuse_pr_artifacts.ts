@@ -260,6 +260,16 @@ export function verifyExtractedShard(
     filesToCopy.add(debName);
   }
 
+  // Include Pacman .pkg.tar.zst archives present in the validated artifact
+  const pacmanFiles = allFiles.filter((f) => f.endsWith('.pkg.tar.zst'));
+  for (const pkgName of pacmanFiles) {
+    const pkgPath = join(extractedDir, pkgName);
+    if (statSync(pkgPath).size === 0) {
+      return { ok: false, filesToCopy: [], reason: `empty .pkg.tar.zst ${pkgName}` };
+    }
+    filesToCopy.add(pkgName);
+  }
+
   return { ok: true, filesToCopy: Array.from(filesToCopy) };
 }
 

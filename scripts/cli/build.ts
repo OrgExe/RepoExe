@@ -505,6 +505,116 @@ export function fetchAndPrepareSource(
     );
   }
 
+  function logPatchDiagnostics(
+    pkgName: string,
+    patchName: string,
+    srcDir: string,
+    combinedOutput: string,
+    failed: boolean,
+  ): void {
+    const isCI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
+    const workDirResolved = resolve(srcDir);
+    const isInsideWorkDir = (target: string): boolean => {
+      const rel = relative(workDirResolved, target);
+      return rel !== '' && !rel.startsWith('..') && !rel.startsWith('/');
+    };
+
+    let currentFile = '';
+    const failedHunks = new Map<string, number[]>();
+    const rejectFiles: string[] = [];
+    const fuzzWarnings: string[] = [];
+
+    for (const rawLine of combinedOutput.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      const fileMatch = /^patching file (.+)$/.exec(line);
+      if (fileMatch) {
+        currentFile = fileMatch[1]!.trim();
+        continue;
+      }
+      const fuzzMatch = /^Hunk #\d+ succeeded at \d+ with fuzz (\d+)/.exec(line);
+      if (fuzzMatch) {
+        fuzzWarnings.push(`${pkgName}: ${patchName} (${currentFile || 'unknown'}): ${line}`);
+        continue;
+      }
+      const failMatch = /^Hunk #\d+ FAILED at (\d+)/.exec(line);
+      if (failMatch && currentFile) {
+        const lineNum = Number.parseInt(failMatch[1]!, 10);
+        if (Number.isFinite(lineNum) && lineNum > 0) {
+          const list = failedHunks.get(currentFile) ?? [];
+          list.push(lineNum);
+          failedHunks.set(currentFile, list);
+        }
+        continue;
+      }
+      const rejMatch = /saving rejects to file (.+)$/.exec(line);
+      if (rejMatch) {
+        rejectFiles.push(rejMatch[1]!.trim());
+      }
+    }
+
+    for (const warning of fuzzWarnings) {
+      if (isCI) {
+        console.warn(`::warning::Patch hunk applied with fuzz: ${warning}`);
+      } else {
+        console.warn(`[patch] Warning: ${warning}`);
+      }
+    }
+
+    if (!failed) {
+      return;
+    }
+
+    const MAX_REJ_LINES = 120;
+    const MAX_REJ_BYTES = 8192;
+    for (const rejRel of rejectFiles) {
+      const rejPath = resolve(workDirResolved, rejRel);
+      if (!isInsideWorkDir(rejPath) || !existsSync(rejPath)) {
+        continue;
+      }
+      try {
+        const raw = readFileSync(rejPath, 'utf-8');
+        const truncatedBytes = raw.length > MAX_REJ_BYTES ? raw.slice(0, MAX_REJ_BYTES) : raw;
+        const lines = truncatedBytes.split(/\r?\n/);
+        const shown = lines.slice(0, MAX_REJ_LINES).join('\n');
+        console.error(`\n--- Reject file: ${rejRel} ---`);
+        console.error(shown);
+        if (lines.length > MAX_REJ_LINES || raw.length > MAX_REJ_BYTES) {
+          console.error('... (reject file truncated)');
+        }
+      } catch {
+        // Ignore unreadable reject files
+      }
+    }
+
+    const CONTEXT_RADIUS = 20;
+    const MAX_HUNKS_PER_FILE = 3;
+    for (const [relFile, lineNums] of failedHunks.entries()) {
+      const targetPath = resolve(workDirResolved, relFile);
+      if (!isInsideWorkDir(targetPath) || !existsSync(targetPath)) {
+        continue;
+      }
+      try {
+        const fileLines = readFileSync(targetPath, 'utf-8').split(/\r?\n/);
+        for (const hunkLine of lineNums.slice(0, MAX_HUNKS_PER_FILE)) {
+          const start = Math.max(1, hunkLine - CONTEXT_RADIUS);
+          const end = Math.min(fileLines.length, hunkLine + CONTEXT_RADIUS);
+          console.error(`\n--- Target context: ${relFile} (lines ${start}-${end}) ---`);
+          for (let i = start; i <= end; i++) {
+            const marker = i === hunkLine ? '>' : ' ';
+            console.error(`${marker}${String(i).padStart(5, ' ')} | ${fileLines[i - 1]}`);
+          }
+        }
+        if (lineNums.length > MAX_HUNKS_PER_FILE) {
+          console.error(
+            `... (${lineNums.length - MAX_HUNKS_PER_FILE} more failed hunk(s) in ${relFile})`,
+          );
+        }
+      } catch {
+        // Ignore unreadable target files
+      }
+    }
+  }
+
   // Apply patches strictly from the pre-hashed in-memory snapshot
   if (patchSnapshots.size > 0) {
     ciGroupStart(`[${recipe.name}] Applying ${patchSnapshots.size} patch(es)`);
@@ -514,9 +624,21 @@ export function fetchAndPrepareSource(
         const patchRes = spawnSync('patch', ['-p1'], {
           cwd: workDir,
           input: patchBytes,
-          stdio: ['pipe', 'inherit', 'inherit'],
+          stdio: ['pipe', 'pipe', 'pipe'],
+          maxBuffer: 4 * 1024 * 1024,
         });
-        if (patchRes.status !== 0) {
+        const stdoutText = patchRes.stdout ? patchRes.stdout.toString('utf-8') : '';
+        const stderrText = patchRes.stderr ? patchRes.stderr.toString('utf-8') : '';
+        if (stdoutText) {
+          process.stdout.write(stdoutText);
+        }
+        if (stderrText) {
+          process.stderr.write(stderrText);
+        }
+        const combinedOutput = `${stdoutText}\n${stderrText}`;
+        const failed = patchRes.status !== 0;
+        logPatchDiagnostics(recipe.name, patch, workDir, combinedOutput, failed);
+        if (failed) {
           throw new Error(`Failed to apply patch ${patch} for ${recipe.name}`);
         }
       }

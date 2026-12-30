@@ -1,14 +1,15 @@
 # RepoExe
 
-A Termux package repository distributing standalone CLI, TUI, and GUI tools as native `.deb` (APT) packages, with compiled packages built against Android NDK r30 in reproducible CI pipelines.
+A Termux package repository distributing standalone CLI, TUI, and GUI tools as native `.deb` (APT) and `.pkg.tar.zst` (Pacman) packages, built against Android NDK r30 in reproducible CI pipelines.
 
 - **Package Registry:** [orgexe.github.io/RepoExe](https://orgexe.github.io/RepoExe/)
-- **Supported Architectures:** `aarch64`, `arm`, `x86_64`, `i686`, `all`
+- **Supported Architectures:** `aarch64`, `arm` (`armv7h`), `x86_64`, `i686`, `all`
 - **APT Suites:** `apt-main/` and `apt-gui/` (flat Deb822 format, hosted via GitHub Releases)
+- **Pacman Repos:** `pacman-main-<arch>` and `pacman-gui-<arch>` (`aarch64`, `armv7h`, `x86_64`, `i686`, embedded `%PGPSIG%` signatures)
 
 ## Features
 
-- **Native APT Repository:** Distributes `.deb` packages compatible with Termux `apt` and `pkg`, configured via `$PREFIX/etc/apt/sources.list.d/repoexe.sources` with an inlined PGP signing key.
+- **Native APT & Pacman Repositories:** Distributes `.deb` packages via `$PREFIX/etc/apt/sources.list.d/repoexe.sources` (inlined PGP signing key) and `.pkg.tar.zst` packages via `$PREFIX/etc/pacman.d/repoexe.conf` (included from `$PREFIX/etc/pacman.conf`).
 - **Declarative TypeScript Recipes:** Packages are defined in `pkg/<name>/recipe.ts` using `defineRecipe()` and orchestrated with Bun.
 - **Independent CI/CD Pipelines:** Dynamic matrix sharding, DAG dependency resolution, Bionic ELF/shebang sanitization, smoke testing, and automated upstream updates.
 - **Hermetic Docker Environments:** Reproducible cross-compilation with Android NDK r30 builder and Bionic tester images.
@@ -47,16 +48,16 @@ repoexe --help          # or: repoexe -h
 
 ## Repository Structure
 
-| Path                   | Description                                                        |
-| :--------------------- | :----------------------------------------------------------------- |
-| `pkg/<name>/recipe.ts` | Declarative package recipes and optional `patches/`                |
-| `scripts/cli/`         | Build, audit, sharding, indexing, ABI check, and update CLIs       |
-| `scripts/core/`        | Recipe types, parser, dependency resolver, fetcher, and versioning |
-| `scripts/builders/`    | `.deb` archive builder (`debian.ts`)                               |
-| `scripts/sanitizer/`   | ELF and shebang sanitizers for Android Bionic                      |
-| `scripts/docker/`      | NDK builder and Bionic tester Dockerfiles and NDK patches          |
-| `scripts/site/`        | Frontend registry and `install` script sources                     |
-| `.github/workflows/`   | CI build, Docker, package update, and repo sync workflows          |
+| Path                   | Description                                                                        |
+| :--------------------- | :--------------------------------------------------------------------------------- |
+| `pkg/<name>/recipe.ts` | Declarative package recipes and optional `patches/`                                |
+| `scripts/cli/`         | Build, audit, sharding, indexing, ABI check, and update CLIs                       |
+| `scripts/core/`        | Recipe types, parser, dependency resolver, fetcher, and versioning                 |
+| `scripts/builders/`    | `.deb` (`debian.ts`) and `.pkg.tar.zst` / ALPM repo (`pacman.ts`) builders         |
+| `scripts/sanitizer/`   | ELF and shebang sanitizers for Android Bionic                                      |
+| `scripts/docker/`      | Builder, APT/Pacman tester Dockerfiles, AppArmor profile, and NDK/crossenv patches |
+| `scripts/site/`        | Frontend registry and `install` script sources                                     |
+| `.github/workflows/`   | CI build, Docker, package update, and repo sync workflows                          |
 
 ## Local Development
 

@@ -60,11 +60,24 @@ export const USER_AGENT =
   'Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const _PKG_INDICES: Record<string, Record<string, Record<string, string>[]>> = {};
+const _REPO_RELEASE_TAG_CACHE = new Map<string, Promise<ReleaseTagData | null>>();
+let _warnedCacheWriteFailure = false;
+
+function warnCacheWriteFailure(dir: string, err: unknown): void {
+  if (_warnedCacheWriteFailure) {
+    return;
+  }
+  _warnedCacheWriteFailure = true;
+  const msg = err instanceof Error ? err.message : String(err);
+  console.warn(`::warning:: Failed to write shared deb cache (${dir}): ${msg}`);
+}
 
 export function clearPkgIndices(): void {
   for (const k of Object.keys(_PKG_INDICES)) {
     delete _PKG_INDICES[k];
   }
+  _REPO_RELEASE_TAG_CACHE.clear();
+  _warnedCacheWriteFailure = false;
 }
 
 function getAuthHeaders(headers?: Record<string, string>): Record<string, string> {
@@ -3386,12 +3399,45 @@ export async function fetchSingleDep(
         : pkgName.endsWith('-dev') && existsSync(join('pkg', pkgName.slice(0, -4), 'recipe.ts'))
           ? pkgName.slice(0, -4)
           : pkgName;
-    const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/tags/${releaseOwner}`;
-    const resp = await fetch(apiUrl, {
-      headers: getAuthHeaders(),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (resp.ok) {
+    const shouldQueryRepoRelease =
+      subpackageMap === undefined ||
+      Boolean(subpackageMap[pkgName]) ||
+      existsSync(join('pkg', releaseOwner, 'recipe.ts'));
+    const cacheKey = `${repoSlug}/${releaseOwner}`;
+    let relData: ReleaseTagData | null = null;
+    if (shouldQueryRepoRelease) {
+      let pending = _REPO_RELEASE_TAG_CACHE.get(cacheKey);
+      if (!pending) {
+        const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/tags/${releaseOwner}`;
+        const evict = (): void => {
+          if (_REPO_RELEASE_TAG_CACHE.get(cacheKey) === pending) {
+            _REPO_RELEASE_TAG_CACHE.delete(cacheKey);
+          }
+        };
+        pending = (async (): Promise<ReleaseTagData | null> => {
+          try {
+            const resp = await fetch(apiUrl, {
+              headers: getAuthHeaders(),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (resp.status === 404) {
+              return null;
+            }
+            if (!resp.ok) {
+              evict();
+              return null;
+            }
+            return (await resp.json()) as ReleaseTagData;
+          } catch {
+            evict();
+            return null;
+          }
+        })();
+        _REPO_RELEASE_TAG_CACHE.set(cacheKey, pending);
+      }
+      relData = await pending;
+    }
+    if (relData) {
       interface ReleaseAsset {
         name: string;
         url: string;
@@ -3399,9 +3445,10 @@ export async function fetchSingleDep(
         size?: number;
         digest?: string | null;
       }
-      const relData = (await resp.json()) as { draft?: boolean; assets?: ReleaseAsset[] };
       // Draft releases contribute no assets; keep the upstream fallback reachable.
-      const releaseAssets: ReleaseAsset[] = relData.draft ? [] : relData.assets || [];
+      const releaseAssets: ReleaseAsset[] = relData.draft
+        ? []
+        : (relData.assets as ReleaseAsset[] | undefined) || [];
       const debAssets = releaseAssets.filter(
         (a): a is ReleaseAsset =>
           typeof a?.name === 'string' &&
@@ -3540,7 +3587,9 @@ export async function fetchSingleDep(
             const partialCachePath = `${cachedDebPath}.partial.${process.pid}`;
             copyFileSync(debPath, partialCachePath);
             renameSync(partialCachePath, cachedDebPath);
-          } catch {}
+          } catch (err) {
+            warnCacheWriteFailure(sharedCacheDir, err);
+          }
         }
         effectivePending.set(pkgName, debPath);
         fetched.add(pkgName);
@@ -3728,7 +3777,9 @@ export async function fetchSingleDep(
             const partialCachePath = `${cachedDebPath}.partial.${process.pid}`;
             copyFileSync(debDest, partialCachePath);
             renameSync(partialCachePath, cachedDebPath);
-          } catch {}
+          } catch (err) {
+            warnCacheWriteFailure(sharedCacheDir, err);
+          }
         }
       } catch {
         if (candidateCanonical && addedResolving) {

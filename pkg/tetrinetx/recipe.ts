@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'tetrinetx',
   version: '1.13.16',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   section: 'games',
   interface: 'cli',
@@ -31,6 +31,7 @@ esac
 CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
 cd src
 sed -i 's/getdtablesize()/((int)sysconf(_SC_OPEN_MAX))/g' net.c
+sed -i 's|fatal("Can'\\''t determine your hostname!",0);|{ strncpy(s, "localhost.localdomain", UHOSTLEN); s[UHOSTLEN] = 0; return; }|g' net.c
 \${CC} \${CFLAGS} -O2 -fno-strength-reduce -Wall -fcommon -Wno-implicit-function-declaration -I"\${PREFIX}/include" main.c -o ../tetrix.linux \${LDFLAGS} -L"\${PREFIX}/lib" -Wl,-rpath="\${PREFIX}/lib" -ladns
 `,
     install: `set -e

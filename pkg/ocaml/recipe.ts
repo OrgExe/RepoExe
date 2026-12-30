@@ -3,6 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'ocaml',
   version: '5.5.2',
+  revision: 1,
   arch: ['aarch64', 'x86_64'],
   section: 'devel',
   interface: 'cli',
@@ -17,23 +18,14 @@ export default defineRecipe({
   sha256: 'bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523',
   phases: {
     configure: `set -e
-NPROC="$(nproc)"
 HOSTBUILD_DIR="\${TMPDIR:-/tmp}/ocaml-hostbuild-\${TARGET_ARCH}"
 rm -rf "\${HOSTBUILD_DIR}"
-mkdir -p "\${HOSTBUILD_DIR}/src"
-cp -a . "\${HOSTBUILD_DIR}/src/"
+mkdir -p "\${HOSTBUILD_DIR}"
 
-(
-  cd "\${HOSTBUILD_DIR}/src"
-  unset DESTDIR CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CC CXX AR RANLIB STRIP AS ASPP
-  export PATH="/usr/bin:/bin:/usr/local/bin"
-  ./configure \\
-    --prefix="\${HOSTBUILD_DIR}/host-ocaml" \\
-    --disable-ocamldoc \\
-    --without-zstd
-  make -j"\${NPROC}"
-  make install
-)
+. "\${REPO_ROOT:-.}/scripts/setup/ocaml.sh"
+OCAML_VERSION="5.5.2" \\
+OCAML_SHA256="bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523" \\
+repoexe_setup_ocaml "\${HOSTBUILD_DIR}"
 
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) HOST_TRIPLE="aarch64-linux-android" ;;

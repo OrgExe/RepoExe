@@ -22,7 +22,7 @@ export LDFLAGS="\${LDFLAGS:-} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"`;
 export default defineRecipe({
   name: 'blocks-of-the-undead',
   version: '1.0',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',

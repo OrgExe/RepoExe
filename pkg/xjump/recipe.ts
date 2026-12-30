@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'xjump',
   version: '2.9.3',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -36,6 +36,13 @@ cat <<EOF > config.h
 EOF
 X_CFLAGS="$(pkg-config --cflags x11 xaw7 xpm xt 2>/dev/null || echo "-I\${PREFIX}/include")"
 X_LIBS="$(pkg-config --libs x11 xaw7 xpm xt 2>/dev/null || echo "-L\${PREFIX}/lib -lXaw -lXmu -lXt -lXpm -lX11")"
+cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+#include <unistd.h>
+int setgroups(size_t size, const gid_t *list) { (void)size; (void)list; return 0; }
+int setresuid(uid_t r, uid_t e, uid_t s) { (void)r; (void)e; (void)s; return 0; }
+int setresgid(gid_t r, gid_t e, gid_t s) { (void)r; (void)e; (void)s; return 0; }
+EOF
 "\${CC_BIN}" -O2 -std=c99 -fcommon -Wno-implicit-function-declaration \\
   -DXJUMP_THEMES_DIR=\\"\${PREFIX}/share/xjump/themes\\" \\
   -DXJUMP_SPRITES_FILEPATH=\\"\${PREFIX}/share/xjump/themes/default.xpm\\" \\
@@ -44,7 +51,7 @@ X_LIBS="$(pkg-config --libs x11 xaw7 xpm xt 2>/dev/null || echo "-L\${PREFIX}/li
   -DXJUMP_GLOBAL_SETTINGS_DIR=\\"\${PREFIX}/etc\\" \\
   -DXJUMP_CONFIG_FILENAME='"xjump.conf"' \\
   -I. -Isrc \${X_CFLAGS} \${CFLAGS:-} \\
-  src/game.c src/main.c src/misc.c src/record.c src/resource.c src/safestr.c \\
+  android_privdrop_stub.c src/game.c src/main.c src/misc.c src/record.c src/resource.c src/safestr.c \\
   -o xjump \\
   -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib \${LDFLAGS:-} \${X_LIBS} -lm
 `,

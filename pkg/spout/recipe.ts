@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'spout',
   version: '1.4',
-  revision: 2,
+  revision: 3,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -25,6 +25,8 @@ export default defineRecipe({
   },
   phases: {
     prepare: `cp -f config.def.h config.h
+sed -i '1i #include <stdint.h>' spout.c
+sed -i 's/unsigned long/uint32_t/g' spout.c
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in

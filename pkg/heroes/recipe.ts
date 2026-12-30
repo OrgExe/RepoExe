@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'heroes',
   version: '0.21',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -56,7 +56,27 @@ BUILD_TRIPLE="$(sh ./tools/config.guess 2>/dev/null || sh ./config.guess 2>/dev/
 bash ./configure --build="\${BUILD_TRIPLE}" --host="\${HOST_TRIPLE}" --prefix="\${PREFIX}" --bindir="\${PREFIX}/bin" --datadir="\${PREFIX}/share" --with-sdl="\${PREFIX}" --with-sdl-mixer="\${PREFIX}" --disable-nls LIBS="\${LIBS:-} -lm"
 sed -i 's|-lSDL_mixer|-lSDL_mixer -lm|g' src/Makefile
 `,
-    make: `make -j"\${NPROC:-2}"`,
+    make: `cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+int setuid(uid_t u) { (void)u; return 0; }
+int setgid(gid_t g) { (void)g; return 0; }
+int seteuid(uid_t u) { (void)u; return 0; }
+int setegid(gid_t g) { (void)g; return 0; }
+int setreuid(uid_t r, uid_t e) { (void)r; (void)e; return 0; }
+int setregid(gid_t r, gid_t e) { (void)r; (void)e; return 0; }
+int setresuid(uid_t r, uid_t e, uid_t s) { (void)r; (void)e; (void)s; return 0; }
+int setresgid(gid_t r, gid_t e, gid_t s) { (void)r; (void)e; (void)s; return 0; }
+EOF
+NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+case "\${TARGET_ARCH:-aarch64}" in
+  aarch64|arm64) CC_BIN="\${NDK_BIN}/aarch64-linux-android24-clang" ;;
+  arm) CC_BIN="\${NDK_BIN}/armv7a-linux-androideabi24-clang" ;;
+  x86_64) CC_BIN="\${NDK_BIN}/x86_64-linux-android24-clang" ;;
+  i686) CC_BIN="\${NDK_BIN}/i686-linux-android24-clang" ;;
+  *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
+esac
+"\${CC_BIN}" -O2 -c android_privdrop_stub.c -o android_privdrop_stub.o
+make -j"\${NPROC:-2}" LIBS="-lm $(pwd)/android_privdrop_stub.o"`,
     install: `set -e
 make DESTDIR="\${DESTDIR}" install
 DATA_TAR="\${TMPDIR:-/tmp}/heroes-data_1.5.orig.tar.gz"

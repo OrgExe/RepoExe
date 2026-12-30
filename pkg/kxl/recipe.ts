@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'kxl',
   version: '1.2.4',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'libs',
   interface: 'gui',
@@ -20,6 +20,8 @@ export default defineRecipe({
   deps: ['libx11', 'pulseaudio'],
   resources: { zram: 0, swap: 0, tmpfs: 2 },
   phases: {
+    prepare: `sed -i 's|KXL_Root->WinFont = XLoadQueryFont(KXL_Root->Display, str);|KXL_Root->WinFont = XLoadQueryFont(KXL_Root->Display, str); if (!KXL_Root->WinFont) KXL_Root->WinFont = XLoadQueryFont(KXL_Root->Display, "fixed");|' src/KXLvisual.c
+`,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in

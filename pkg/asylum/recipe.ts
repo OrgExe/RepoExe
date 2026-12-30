@@ -15,7 +15,7 @@ export CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"`;
 export default defineRecipe({
   name: 'asylum',
   version: '0.3.2',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -34,7 +34,13 @@ export default defineRecipe({
   phases: {
     make: `${MAKE_SETUP}
 rm -f asylum *.o
-make -j"\${NPROC:-2}" TARGET_ARCH="" HOST=generic CC="\${CXX}" CFLAGS="-O2 -std=c++03 -funsigned-char -Wno-c++11-narrowing -I\${PREFIX}/include -I\${PREFIX}/include/SDL" INSTALLBIN="\${PREFIX}/bin/asylum" INSTALLRESOURCEPATH="\${PREFIX}/share/games/asylum" INSTALLHISCORES="\${PREFIX}/var/games/asylum" LIBS="-L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lSDL_mixer -lSDL -lGL -lGLU -lm" build
+cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+int setreuid(uid_t r, uid_t e) { (void)r; (void)e; return 0; }
+int setregid(gid_t r, gid_t e) { (void)r; (void)e; return 0; }
+EOF
+"\${CC}" -O2 -c android_privdrop_stub.c -o android_privdrop_stub.o
+make -j"\${NPROC:-2}" TARGET_ARCH="" HOST=generic CC="\${CXX}" CFLAGS="-O2 -std=c++03 -funsigned-char -Wno-c++11-narrowing -I\${PREFIX}/include -I\${PREFIX}/include/SDL" INSTALLBIN="\${PREFIX}/bin/asylum" INSTALLRESOURCEPATH="\${PREFIX}/share/games/asylum" INSTALLHISCORES="\${PREFIX}/var/games/asylum" LIBS="android_privdrop_stub.o -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lSDL_mixer -lSDL -lGL -lGLU -lm" build
 `,
     install: `install -d "\${DESTDIR}\${PREFIX}/bin" "\${DESTDIR}\${PREFIX}/share/games/asylum" "\${DESTDIR}\${PREFIX}/var/games/asylum" "\${DESTDIR}\${PREFIX}/share/applications"
 install -m 755 asylum "\${DESTDIR}\${PREFIX}/bin/asylum"

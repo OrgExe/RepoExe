@@ -22,7 +22,7 @@ export LDFLAGS="\${LDFLAGS:-} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"`;
 export default defineRecipe({
   name: 'blocks-of-the-undead',
   version: '1.0',
-  revision: 2,
+  revision: 3,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -69,6 +69,11 @@ Comment=Tetris Attack clone with spooky atmosphere
 Exec=BlocksOfTheUndead
 Categories=Game;LogicGame;
 EOF
+fi
+if command -v patchelf >/dev/null 2>&1; then
+  if readelf -d "\${DESTDIR}\${PREFIX}/bin/BlocksOfTheUndead" 2>/dev/null | grep -q 'libSDL_gfx\\.so\\.15'; then
+    patchelf --replace-needed libSDL_gfx.so.15 libSDL_gfx.so "\${DESTDIR}\${PREFIX}/bin/BlocksOfTheUndead"
+  fi
 fi
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/BlocksOfTheUndead" 2>/dev/null || true

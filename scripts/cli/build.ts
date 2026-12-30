@@ -74,21 +74,17 @@ export function comparePatchFilenames(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export type SourceIdentityInput = Partial<
-  Pick<PackageRecipe, 'name' | 'source' | 'sha256' | 'patches'>
-> & {
+export type SourceIdentityInput = Partial<Pick<PackageRecipe, 'name' | 'source' | 'sha256'>> & {
   version: string;
 };
 
 export function resolveAndValidatePatches(
-  recipe: Pick<PackageRecipe, 'name'> & Partial<Pick<PackageRecipe, 'patches'>>,
+  recipe: Pick<PackageRecipe, 'name'>,
   pDir: string,
 ): string[] {
   const pFolder = join(pDir, 'patches');
-  let patches: string[] = [];
-  if (Array.isArray(recipe.patches) && recipe.patches.length > 0) {
-    patches = recipe.patches.map((p) => (p.startsWith('patches/') ? p.slice(8) : p));
-  } else if (existsSync(pFolder)) {
+  const patches: string[] = [];
+  if (existsSync(pFolder)) {
     for (const name of readdirSync(pFolder)) {
       if (name.endsWith('.patch') || name.endsWith('.diff')) {
         const full = join(pFolder, name);
@@ -118,16 +114,13 @@ export function resolveAndValidatePatches(
 }
 
 export function snapshotPatches(
-  recipe: Pick<PackageRecipe, 'name'> & Partial<Pick<PackageRecipe, 'patches'>>,
+  recipe: Pick<PackageRecipe, 'name'>,
   pDir: string,
 ): Map<string, Buffer> {
   const snapshots = new Map<string, Buffer>();
   const pf = join(pDir, 'patches');
-  if (existsSync(pf) || (Array.isArray(recipe.patches) && recipe.patches.length > 0)) {
-    const validPatches = resolveAndValidatePatches(
-      { name: recipe.name || 'unknown', patches: recipe.patches },
-      pDir,
-    );
+  if (existsSync(pf)) {
+    const validPatches = resolveAndValidatePatches({ name: recipe.name || 'unknown' }, pDir);
     for (const f of validPatches) {
       snapshots.set(f, readFileSync(join(pf, f)));
     }
@@ -145,32 +138,10 @@ export function computeSourceIdentity(
   const snapshots =
     preloadedSnapshots ||
     (existsSync(pf)
-      ? snapshotPatches({ name: recipe.name || 'unknown', patches: recipe.patches }, pDir)
+      ? snapshotPatches({ name: recipe.name || 'unknown' }, pDir)
       : new Map<string, Buffer>());
   for (const [f, patchContent] of snapshots.entries()) {
     patches.push(`${f}:${new Bun.CryptoHasher('sha256').update(patchContent).digest('hex')}`);
-  }
-
-  const selectedPatches = Array.isArray(recipe.patches) ? [...recipe.patches] : [];
-  const selectedPatchHashes: string[] = [];
-  for (const sp of selectedPatches) {
-    const filename = sp.startsWith('patches/') ? sp.slice(8) : sp;
-    const content = snapshots.get(filename);
-    if (content) {
-      selectedPatchHashes.push(
-        `${filename}:${new Bun.CryptoHasher('sha256').update(content).digest('hex')}`,
-      );
-    } else {
-      const targetFile = join(pf, filename);
-      if (existsSync(targetFile)) {
-        const fileContent = readFileSync(targetFile);
-        selectedPatchHashes.push(
-          `${filename}:${new Bun.CryptoHasher('sha256').update(fileContent).digest('hex')}`,
-        );
-      } else {
-        selectedPatchHashes.push(sp);
-      }
-    }
   }
 
   const rawSources =
@@ -191,7 +162,6 @@ export function computeSourceIdentity(
     version: String(recipe.version || ''),
     sha256: String(recipe.sha256 || ''),
     patches,
-    selected_patches: selectedPatchHashes,
   };
   return new Bun.CryptoHasher('sha256').update(JSON.stringify(identityData)).digest('hex');
 }

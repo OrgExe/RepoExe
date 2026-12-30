@@ -595,7 +595,6 @@ export function splitSubpackages(
       auto_update: false,
       update_strategy: null,
       custom_update_cmd: null,
-      patches: [],
       cflags: null,
       cxxflags: null,
       ldflags: null,

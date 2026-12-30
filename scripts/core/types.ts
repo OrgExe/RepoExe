@@ -114,7 +114,6 @@ export interface RecipeDefinition {
   update_config?: UpdateConfig;
   version_scheme?: VersionScheme;
   custom_update_cmd?: string | null;
-  patches?: string[];
   cflags?: string | null;
   cxxflags?: string | null;
   ldflags?: string | null;
@@ -219,7 +218,6 @@ export interface PackageRecipe {
   update_config?: UpdateConfig;
   version_scheme?: VersionScheme;
   custom_update_cmd: string | null;
-  patches: string[];
   cflags: string | null;
   cxxflags: string | null;
   ldflags: string | null;

@@ -59,41 +59,27 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
         }
 
         // Validate patch naming and strict 4-digit zero-padded numbering
-        const declaredPatches = Array.isArray(recipe.patches)
-          ? recipe.patches.map((p) => (p.startsWith('patches/') ? p.slice(8) : p))
-          : [];
         const patchDir = join(pkgDir, 'patches');
-        for (const dec of declaredPatches) {
-          const patchPath = join(patchDir, dec);
-          if (!existsSync(patchPath) || !statSync(patchPath).isFile()) {
-            throw new Error(`Declared patch '${dec}' does not exist in '${patchDir}'.`);
-          }
-        }
         const patchEntries = existsSync(patchDir) ? readdirSync(patchDir) : [];
-        if (declaredPatches.length === 0) {
-          for (const entryName of patchEntries) {
-            const entryPath = join(patchDir, entryName);
-            if (
-              (entryName.endsWith('.patch') || entryName.endsWith('.diff')) &&
-              (!existsSync(entryPath) || !statSync(entryPath).isFile())
-            ) {
-              throw new Error(`Patch entry '${entryName}' in '${patchDir}' is not a regular file.`);
-            }
+        for (const entryName of patchEntries) {
+          const entryPath = join(patchDir, entryName);
+          if (
+            (entryName.endsWith('.patch') || entryName.endsWith('.diff')) &&
+            (!existsSync(entryPath) || !statSync(entryPath).isFile())
+          ) {
+            throw new Error(`Patch entry '${entryName}' in '${patchDir}' is not a regular file.`);
           }
         }
-        const patchesToValidate =
-          declaredPatches.length > 0
-            ? declaredPatches
-            : patchEntries
-                .filter((name) => {
-                  const entryPath = join(patchDir, name);
-                  return (
-                    existsSync(entryPath) &&
-                    statSync(entryPath).isFile() &&
-                    (name.endsWith('.patch') || name.endsWith('.diff'))
-                  );
-                })
-                .sort();
+        const patchesToValidate = patchEntries
+          .filter((name) => {
+            const entryPath = join(patchDir, name);
+            return (
+              existsSync(entryPath) &&
+              statSync(entryPath).isFile() &&
+              (name.endsWith('.patch') || name.endsWith('.diff'))
+            );
+          })
+          .sort();
         for (const patch of patchesToValidate) {
           if (!/^\d{4}-[\w.-]+\.(patch|diff)$/.test(patch)) {
             throw new Error(

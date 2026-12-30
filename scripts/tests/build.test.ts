@@ -128,14 +128,6 @@ describe('build CLI helpers', (): void => {
     rmSync(testDest, { recursive: true, force: true });
   });
 
-  it('differentiates source identity when patch declaration order changes', (): void => {
-    const r1 = { name: 'dummy', version: '1.0.0', patches: ['0001-a.patch', '0002-b.patch'] };
-    const r2 = { name: 'dummy', version: '1.0.0', patches: ['0002-b.patch', '0001-a.patch'] };
-    const id1 = computeSourceIdentity(r1, 'pkg/dummy');
-    const id2 = computeSourceIdentity(r2, 'pkg/dummy');
-    expect(id1).not.toBe(id2);
-  });
-
   it('rejects unsupported package formats in executePack', async (): Promise<void> => {
     const testDest = join(process.env.TMPDIR || tmpdir(), `dest-pack-${Date.now()}`);
     const testOut = join(testDest, 'out');
@@ -181,7 +173,6 @@ describe('build CLI helpers', (): void => {
       auto_update: false,
       update_strategy: null,
       custom_update_cmd: null,
-      patches: [],
       cflags: null,
       cxxflags: null,
       ldflags: null,
@@ -339,7 +330,6 @@ describe('build CLI helpers', (): void => {
       name: 'patchpkg',
       version: '1.0.0',
       source: `file://${srcTar}`,
-      patches: ['fix.diff'],
     };
 
     expect(() => fetchAndPrepareSource(recipe, testPkg, testDest, false)).toThrow(
@@ -357,24 +347,15 @@ describe('build CLI helpers', (): void => {
     expect(sorted).toEqual(['0001-fix02.patch', '0001-fix2.patch']);
   });
 
-  it('validates patch selection in resolveAndValidatePatches (Thread #8)', (): void => {
+  it('discovers and sorts patches automatically in resolveAndValidatePatches', (): void => {
     const testPkg = join(process.env.TMPDIR || tmpdir(), `pkg-validatetest-${Date.now()}`);
     const patchDir = join(testPkg, 'patches');
     mkdirSync(patchDir, { recursive: true });
-    writeFileSync(join(patchDir, '0001-fix.patch'), 'patch content\n');
+    writeFileSync(join(patchDir, '0002-second.patch'), 'patch 2\n');
+    writeFileSync(join(patchDir, '0001-first.patch'), 'patch 1\n');
 
-    const valid = resolveAndValidatePatches(
-      { name: 'testpkg', patches: ['patches/0001-fix.patch'] },
-      testPkg,
-    );
-    expect(valid).toEqual(['0001-fix.patch']);
-
-    expect(() =>
-      resolveAndValidatePatches(
-        { name: 'testpkg', patches: ['patches/0002-missing.patch'] },
-        testPkg,
-      ),
-    ).toThrow(/Patch file .* not found/);
+    const valid = resolveAndValidatePatches({ name: 'testpkg' }, testPkg);
+    expect(valid).toEqual(['0001-first.patch', '0002-second.patch']);
 
     rmSync(testPkg, { recursive: true, force: true });
   });
@@ -501,13 +482,11 @@ describe('build CLI helpers', (): void => {
     }
   });
 
-  it('Finding #8: snapshotPatches fails immediately when declared patch is missing and patches/ directory does not exist', (): void => {
+  it('snapshotPatches returns empty map when patches/ directory does not exist', (): void => {
     const tmpPkg = join(process.env.TMPDIR || tmpdir(), `pkg-nopatchdir-${Date.now()}`);
     mkdirSync(tmpPkg, { recursive: true });
     try {
-      expect(() =>
-        snapshotPatches({ name: 'missing-dir-pkg', patches: ['0001-fix.patch'] }, tmpPkg),
-      ).toThrow(/Patch file .*0001-fix\.patch not found/);
+      expect(snapshotPatches({ name: 'missing-dir-pkg' }, tmpPkg).size).toBe(0);
     } finally {
       rmSync(tmpPkg, { recursive: true, force: true });
     }

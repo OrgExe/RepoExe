@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'adns',
   version: '1.7.0',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   section: 'libs',
   interface: 'cli',
@@ -17,6 +17,11 @@ export default defineRecipe({
   source: 'https://deb.debian.org/debian/pool/main/a/adns/adns_{version}.orig.tar.xz',
   sha256: '6090eb3be6f053726bcadec12794577a18384f0cdb08d77c9da1bf02acbd4f97',
   phases: {
+    prepare: `sed -i 's|if (!proto) { r= ENOPROTOOPT; goto x_free; }|/* fallback to IPPROTO_UDP on Android Bionic */|g' src/setup.c
+sed -i 's|SOCK_DGRAM,proto->p_proto|SOCK_DGRAM,proto ? proto->p_proto : IPPROTO_UDP|g' src/setup.c
+sed -i "s|/etc/resolv.conf|\${PREFIX}/etc/resolv.conf|g; s|/etc/resolv-adns.conf|\${PREFIX}/etc/resolv-adns.conf|g" src/setup.c
+sed -i 's|if (!proto) {|if (0) {|g; s|SOCK_STREAM, proto->p_proto|SOCK_STREAM, proto ? proto->p_proto : IPPROTO_TCP|g' src/event.c
+`,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in

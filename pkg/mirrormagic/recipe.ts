@@ -15,7 +15,7 @@ export CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"`;
 export default defineRecipe({
   name: 'mirrormagic',
   version: '3.3.1+dfsg1',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -44,7 +44,13 @@ sed -i 's|defined(PLATFORM_ANDROID)|0|g' src/libgame/setup.c 2>/dev/null || true
 make -j1 TARGET_ARCH="" TARGET=sdl2 PROGBASE=mirrormagic CC="\${CC}" AR="\${NDK_BIN}/llvm-ar" RANLIB="\${NDK_BIN}/llvm-ranlib" EXTRA_CFLAGS="-O2 -fcommon -Wno-implicit-function-declaration -I\${PREFIX}/include -I\${PREFIX}/include/SDL2" EXTRA_LDFLAGS="-L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib" RO_GAME_DIR="\${PREFIX}/share/games/mirrormagic" RW_GAME_DIR="~/.mirrormagic" all
 `,
     install: `install -d "\${DESTDIR}\${PREFIX}/bin" "\${DESTDIR}\${PREFIX}/share/games/mirrormagic" "\${DESTDIR}\${PREFIX}/share/applications"
-install -m 755 mirrormagic "\${DESTDIR}\${PREFIX}/bin/mirrormagic"
+install -m 755 mirrormagic "\${DESTDIR}\${PREFIX}/bin/mirrormagic.bin"
+cat <<'EOF' > "\${DESTDIR}\${PREFIX}/bin/mirrormagic"
+#!/data/data/com.termux/files/usr/bin/sh
+APP_PREFIX="\${PREFIX:-/data/data/com.termux/files/usr}"
+cd "\${APP_PREFIX}/share/games/mirrormagic" && exec "\${APP_PREFIX}/bin/mirrormagic.bin" "$@"
+EOF
+chmod 755 "\${DESTDIR}\${PREFIX}/bin/mirrormagic"
 for d in graphics levels music sounds; do
   if [ -d "$d" ]; then cp -R "$d" "\${DESTDIR}\${PREFIX}/share/games/mirrormagic/"; fi
 done
@@ -57,9 +63,9 @@ Exec=mirrormagic
 Categories=Game;LogicGame;
 EOF
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
-  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/mirrormagic" 2>/dev/null || true
+  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/mirrormagic.bin" 2>/dev/null || true
 fi
 `,
-    test: elfTest('mirrormagic'),
+    test: elfTest('mirrormagic.bin'),
   },
 });

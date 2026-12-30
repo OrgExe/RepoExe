@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'alienblaster',
   version: '1.1.0',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -40,7 +40,13 @@ SDL_LIBS="$(pkg-config --libs sdl SDL_mixer 2>/dev/null || echo "-L\${PREFIX}/li
   -o alienBlaster \\
   -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib \${LDFLAGS:-} \${SDL_LIBS} -lm
 `,
-    install: `install -Dm755 alienBlaster "\${DESTDIR}\${PREFIX}/bin/alienblaster"
+    install: `install -Dm755 alienBlaster "\${DESTDIR}\${PREFIX}/bin/alienblaster.bin"
+cat <<'EOF' > "\${DESTDIR}\${PREFIX}/bin/alienblaster"
+#!/data/data/com.termux/files/usr/bin/sh
+APP_PREFIX="\${PREFIX:-/data/data/com.termux/files/usr}"
+cd "\${APP_PREFIX}/share/alienblaster" && exec "\${APP_PREFIX}/bin/alienblaster.bin" "$@"
+EOF
+chmod 755 "\${DESTDIR}\${PREFIX}/bin/alienblaster"
 install -d "\${DESTDIR}\${PREFIX}/share/alienblaster"
 cp -R images sound cfg "\${DESTDIR}\${PREFIX}/share/alienblaster/"
 install -d "\${DESTDIR}\${PREFIX}/share/applications"
@@ -53,9 +59,9 @@ Exec=alienblaster
 Categories=Game;ArcadeGame;
 EOF
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
-  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/alienblaster" 2>/dev/null || true
+  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/alienblaster.bin" 2>/dev/null || true
 fi
 `,
-    test: elfTest('alienblaster'),
+    test: elfTest('alienblaster.bin'),
   },
 });

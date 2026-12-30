@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'viruskiller',
   version: '1.03-1+dfsg1',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -25,6 +25,8 @@ sed -i '1i #include <unistd.h>' src/main.cpp
 sed -i '/atexit(cleanup);/a\\	if (chdir(PAKLOCATION) != 0) {}' src/main.cpp
 sed -i 's/SDLNet_TCP_Recv(socket, in, 512);/int _vk_n = SDLNet_TCP_Recv(socket, in, 511); if (_vk_n <= 0) { SDLNet_TCP_Close(socket); close(); return 0; } in[_vk_n] = 0;/' src/CMedalServer.cpp
 sed -i 's/sscanf(token, "%[*]s %d %\\[\\^\\\\n\\\\r\\]", &response, message);/if (sscanf(token, "%*s %d %127[^\\\\n\\\\r]", \\&response, message) != 2) break;/' src/CMedalServer.cpp
+sed -i 's|userHome = pass->pw_dir;|userHome = pass ? pass->pw_dir : getenv("HOME");|' src/init.cpp
+sed -i 's|if (pass == NULL)|if (pass == NULL \\&\\& getenv("HOME") == NULL)|' src/init.cpp
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in

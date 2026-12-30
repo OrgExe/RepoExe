@@ -15,7 +15,7 @@ export CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"`;
 export default defineRecipe({
   name: 'bloboats',
   version: '1.0.2+dfsg',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -49,6 +49,9 @@ exec /bin/sh "\${PREFIX}/bin/sdl-config" "\\$@"
 EOF
 chmod +x "\${TMPDIR:-/tmp}/sdl-config-wrap"
 sed -i 's|if(modes > 0)|if(modes != NULL \\&\\& modes != (SDL_Rect**)-1)|g' src/menu.cpp
+sed -i '/Couldn.t load sample/{n; s|exit(1);|return NULL;|;}' src/sound.cpp
+sed -i 's|if (Config.sounds) return Mix_PlayChannel(channel, chunk, loops);|if (Config.sounds \\&\\& chunk) return Mix_PlayChannel(channel, chunk, loops);|' src/sound.cpp
+sed -i 's|if (Config.sounds) return Mix_VolumeChunk(chunk, volume);|if (Config.sounds \\&\\& chunk) return Mix_VolumeChunk(chunk, volume);|' src/sound.cpp
 mkdir -p bin
 make -j"\${NPROC:-2}" TARGET_ARCH="" TARGET=DEFAULT CXX_DEFAULT="\${CXX}" SDLCONFIG_DEFAULT="\${TMPDIR:-/tmp}/sdl-config-wrap" STRIP_DEFAULT=true PREFIX="\${PREFIX}" DATADIR="\${PREFIX}/share/games/bloboats/data" BINARYDIR="\${PREFIX}/bin" CONFIGDIR="\${PREFIX}/etc" CXXFLAGS_DEFAULT="-O2 -std=c++03 -Wno-c++11-narrowing -I\${PREFIX}/include -I\${PREFIX}/include/SDL -o bin/bloboats" LIBS_DEFAULT="-L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lSDL_image -lSDL_mixer -lSDL_net -lSDL -lGL -lGLU -lm"
 `,

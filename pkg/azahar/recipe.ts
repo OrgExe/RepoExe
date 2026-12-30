@@ -18,7 +18,6 @@ export default defineRecipe({
   source:
     'https://github.com/azahar-emu/azahar/releases/download/{version}/azahar-unified-source-{version}.tar.xz',
   sha256: 'ec69549178fe097c26f9a9146f57585ae0134e57f9f3d7ccb2309168d2d6659e',
-  patches: ['0001-fix-for-termux.patch'],
   build_deps: [
     'boost',
     'boost-headers',

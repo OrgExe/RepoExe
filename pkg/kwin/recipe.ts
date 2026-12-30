@@ -20,7 +20,6 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://download.kde.org/stable/plasma/{version}/kwin-{version}.tar.xz',
   sha256: '60c5958f0cc1015e79c03ced3bdacd348d33861df5dd992f7b3aa19f74a89f7e',
-  patches: ['0001-add-qtdbus.patch', '0002-define-sun-len.patch'],
   build_deps: [
     'aurorae',
     'breeze',

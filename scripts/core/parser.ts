@@ -133,7 +133,6 @@ export function computeStateHash(recipe: PackageRecipe, pkgDir?: string): string
     multiarch: recipe.multiarch,
     ...(recipe.subpackages ? { subpackages: Object.entries(recipe.subpackages) } : {}),
     maintainer_scripts: recipe.maintainer_scripts || null,
-    patches: recipe.patches ? [...recipe.patches] : [],
     cflags: recipe.cflags,
     cxxflags: recipe.cxxflags,
     ldflags: recipe.ldflags,
@@ -338,7 +337,6 @@ export function normalizeRecipe(rawData: RecipeDefinition, pkgDir?: string): Pac
       ? (String(rawData.version_scheme) as VersionScheme)
       : undefined,
     custom_update_cmd: rawData.custom_update_cmd ? String(rawData.custom_update_cmd) : null,
-    patches: Array.isArray(rawData.patches) ? rawData.patches : [],
     cflags: rawData.cflags ? String(rawData.cflags) : null,
     cxxflags: rawData.cxxflags ? String(rawData.cxxflags) : null,
     ldflags: rawData.ldflags ? String(rawData.ldflags) : null,

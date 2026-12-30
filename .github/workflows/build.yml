@@ -988,7 +988,7 @@ jobs:
           # Import installer's Signed-By public key into an isolated verification keyring
           GNUPGHOME=$(mktemp -d)
           export GNUPGHOME
-          sed -n '/^Signed-By:/,/^EOF/p' pkg/repoexe/install | sed 's/^ //; s/^\.$//' | sed -n '/-----BEGIN PGP PUBLIC KEY BLOCK-----/,/-----END PGP PUBLIC KEY BLOCK-----/p' | gpg --batch --import || {
+          sed -n '/^ *-----BEGIN PGP PUBLIC KEY BLOCK-----/,/^ *-----END PGP PUBLIC KEY BLOCK-----/p' pkg/repoexe/install | sed 's/^ //; s/^\.$//' | gpg --batch --import || {
             echo "::error:: Failed to import client Signed-By trust key."
             rm -rf "$GNUPGHOME"
             exit 1

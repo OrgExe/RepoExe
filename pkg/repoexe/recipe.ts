@@ -1,11 +1,10 @@
 import { defineRecipe } from '@core/types.ts';
 
-export const REPOEXE_VERSION = '1.0.0';
+export const REPOEXE_VERSION = '1.0.1';
 
 export default defineRecipe({
   name: 'repoexe',
   version: REPOEXE_VERSION,
-  revision: 9,
   arch: 'all',
   section: 'utils',
   interface: 'cli',

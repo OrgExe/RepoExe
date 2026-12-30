@@ -54,7 +54,7 @@ test('generateControlFile evaluates architecture-specific and alternative depend
 });
 
 test('formatDebianVersion handles epoch and revision', () => {
-  const recipe = { ...parseRecipe('pkg/repoexe'), revision: 0, epoch: 0 };
+  const recipe = { ...parseRecipe('pkg/repoexe'), version: '1.0.0', revision: 0, epoch: 0 };
   expect(formatDebianVersion(recipe)).toBe('1.0.0');
 
   recipe.revision = 1;

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'crack-attack',
   version: '1.1.14',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -36,6 +36,7 @@ export default defineRecipe({
   if [ -n "$SRC" ]; then cp -f "$SRC" "./$f" && chmod +x "./$f"; fi
 done
 sed -i 's|accept(connection_socket, (sockaddr \\*) &address, &length)|accept(connection_socket, (sockaddr *) \\&address, (socklen_t *) \\&length)|g' src/Communicator.cxx
+sed -i 's#glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);#{ int fake_argc = 1; char *fake_argv[] = { (char *)"crack-attack", NULL }; glutInit(\\&fake_argc, fake_argv); } glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);#' src/Displayer.cxx
 `,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

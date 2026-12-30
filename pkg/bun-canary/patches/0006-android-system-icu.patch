@@ -15,8 +15,8 @@
        "-static-libstdc++",
        // -l:libunwind.a (driver-emitted) searches -L paths; point at the NDK's
        // own per-arch runtime dir so it resolves regardless of resource-dir layout.
-+      "-L/data/data/com.termux/files/usr/lib",
-+      "-Wl,-rpath=/data/data/com.termux/files/usr/lib",
++      "-L@TERMUX_PREFIX@/lib",
++      "-Wl,-rpath=@TERMUX_PREFIX@/lib",
 +      "-Wl,--enable-new-dtags",
        `-L${join(c.androidNdkRuntimeDir!, c.arm64 ? "aarch64" : "x86_64")}`,
      ],

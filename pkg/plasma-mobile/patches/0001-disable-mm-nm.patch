@@ -1,0 +1,30 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -70,8 +70,6 @@ find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
+     ItemModels
+     Service
+     Notifications
+-    ModemManagerQt
+-    NetworkManagerQt
+     KCMUtils
+     Package
+     JobWidgets
+--- a/initialstart/modules/CMakeLists.txt
++++ b/initialstart/modules/CMakeLists.txt
+@@ -3,7 +3,5 @@
+ 
+ plasma_install_package(finished org.kde.plasma.mobileinitialstart.finished mobileinitialstart)
+ plasma_install_package(systemnavigation org.kde.plasma.mobileinitialstart.systemnavigation mobileinitialstart)
+-add_subdirectory(cellular)
+ add_subdirectory(prepare)
+ add_subdirectory(time)
+-add_subdirectory(wifi)
+--- a/kded/CMakeLists.txt
++++ b/kded/CMakeLists.txt
+@@ -1,5 +1,4 @@
+ # SPDX-FileCopyrightText: 2023 Devin Lin <devin@kde.org>
+ # SPDX-License-Identifier: GPL-2.0-or-later OR LicenseRef-KDE-Accepted-GPL
+ 
+-add_subdirectory(autodetectapn)
+ add_subdirectory(start)
+\ No newline at end of file

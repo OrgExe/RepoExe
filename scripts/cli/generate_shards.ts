@@ -291,6 +291,7 @@ export async function buildMatrixLayer(
       let maxZram = Number(r.resources?.zram ?? 0);
       let maxSwap = Number(r.resources?.swap ?? 16);
       let maxFreeSpace = Boolean(r.resources?.free_space ?? true);
+      const explicitTmpfs = r.resources?.tmpfs !== undefined;
       let maxTmpfs = Math.min(6, Number(r.resources?.tmpfs ?? 2));
 
       const buildDepClauses = parseDependencyList(r.build_deps || []);
@@ -302,7 +303,9 @@ export async function buildMatrixLayer(
           maxZram = Math.max(maxZram, Number(dr.resources.zram ?? 0));
           maxSwap = Math.max(maxSwap, Number(dr.resources.swap ?? 16));
           maxFreeSpace = maxFreeSpace || Boolean(dr.resources.free_space ?? true);
-          maxTmpfs = Math.max(maxTmpfs, Math.min(6, Number(dr.resources.tmpfs ?? 2)));
+          if (!explicitTmpfs) {
+            maxTmpfs = Math.max(maxTmpfs, Math.min(6, Number(dr.resources.tmpfs ?? 2)));
+          }
         }
       }
 

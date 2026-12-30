@@ -498,6 +498,9 @@ jobs:
           restore-keys: |
             termux-debs-${{ matrix.arch }}-${{ matrix.runner_label || 'x86_64' }}-
 
+      - name: Ensure Shared Termux Deb Cache Writable
+        run: sudo chmod -R 777 .termux_deb_cache 2>/dev/null || true
+
       - name: Free Disk Space
         if: matrix.free_space || matrix.heavy
         uses: ./.github/actions/free-space

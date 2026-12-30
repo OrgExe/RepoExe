@@ -22,6 +22,7 @@ import { getPackageSourceDateEpoch, normalizeSourceDir } from '../builders/debia
 import {
   buildCargoRustflagsEnv,
   buildCompileStamp,
+  buildPatchVariables,
   cleanupStagingDirs,
   comparePatchFilenames,
   computeSourceIdentity,
@@ -33,6 +34,7 @@ import {
   simulateDryRun,
   snapshotPatches,
   stageValidatedOutputs,
+  substitutePatchVariables,
   validateCompileStamp,
 } from '../cli/build.ts';
 import { safeRenameSync } from '../core/compat.ts';
@@ -826,5 +828,36 @@ describe('build CLI helpers', (): void => {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Termux patch variable substitution', () => {
+  it('substitutes standard Termux placeholders and leaves plain patches untouched', () => {
+    const vars = buildPatchVariables({ ndk: '30' }, '/work/src', 'aarch64', '/opt/termux');
+    expect(vars['@TERMUX_PREFIX@']).toBe('/opt/termux');
+    expect(vars['@TERMUX_PREFIX_CLASSICAL@']).toBe('/data/data/com.termux/files/usr');
+    expect(vars['@TERMUX_HOME@']).toBe('/data/data/com.termux/files/home');
+    expect(vars['@TERMUX_APP_PACKAGE@']).toBe('com.termux');
+    expect(vars['@TERMUX_BASE_INCLUDE_DIR@']).toBe('/opt/termux/include');
+    expect(vars['@TERMUX_PKG_API_LEVEL@']).toBe('24');
+    expect(vars['@TERMUX_PKG_SRCDIR@']).toBe('/work/src');
+    expect(vars['@TERMUX_PKG_BUILDDIR@']).toBe('/work/src');
+    expect(vars['@TERMUX_HOST_PLATFORM@']).toBe('aarch64-linux-android');
+
+    const ndk23Vars = buildPatchVariables({ ndk: '23c' }, '/work/src', 'arm');
+    expect(ndk23Vars['@TERMUX_PKG_API_LEVEL@']).toBe('21');
+    expect(ndk23Vars['@TERMUX_HOST_PLATFORM@']).toBe('arm-linux-androideabi');
+
+    const input = Buffer.from(
+      '+path="@TERMUX_PREFIX@/bin/sh"\n+inc="@TERMUX_BASE_INCLUDE_DIR@"\n+api=@TERMUX_PKG_API_LEVEL@\n+host=@TERMUX_HOST_PLATFORM@\n',
+      'utf-8',
+    );
+    const out = substitutePatchVariables(input, vars).toString('utf-8');
+    expect(out).toBe(
+      '+path="/opt/termux/bin/sh"\n+inc="/opt/termux/include"\n+api=24\n+host=aarch64-linux-android\n',
+    );
+
+    const plain = Buffer.from('--- a/foo.c\n+++ b/foo.c\n+int x = 1;\n', 'utf-8');
+    expect(substitutePatchVariables(plain, vars)).toBe(plain);
   });
 });

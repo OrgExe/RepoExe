@@ -229,12 +229,57 @@ function isZipArchive(filePath: string): boolean {
   }
 }
 
+export function buildPatchVariables(
+  recipe: Pick<Partial<PackageRecipe>, 'ndk'>,
+  workDir: string,
+  targetArch: string = 'aarch64',
+  prefixDir: string = process.env.PREFIX || PREFIX,
+): Record<string, string> {
+  const hostPlatformMap: Record<string, string> = {
+    aarch64: 'aarch64-linux-android',
+    arm: 'arm-linux-androideabi',
+    x86_64: 'x86_64-linux-android',
+    i686: 'i686-linux-android',
+  };
+  const apiLevel = recipe.ndk === '23c' ? '21' : '24';
+  const homeDir = '/data/data/com.termux/files/home';
+  return {
+    '@TERMUX_PREFIX@': prefixDir,
+    '@TERMUX_PREFIX_CLASSICAL@': '/data/data/com.termux/files/usr',
+    '@TERMUX_HOME@': homeDir,
+    '@TERMUX_APP_PACKAGE@': 'com.termux',
+    '@TERMUX_BASE_INCLUDE_DIR@': `${prefixDir}/include`,
+    '@TERMUX_PKG_API_LEVEL@': apiLevel,
+    '@TERMUX_PKG_SRCDIR@': workDir,
+    '@TERMUX_PKG_BUILDDIR@': workDir,
+    '@TERMUX_HOST_PLATFORM@': hostPlatformMap[targetArch] || 'aarch64-linux-android',
+  };
+}
+
+export function substitutePatchVariables(patchBytes: Buffer, vars: Record<string, string>): Buffer {
+  // Fast path: skip decoding when the patch contains no '@' markers
+  if (!patchBytes.includes(0x40)) {
+    return patchBytes;
+  }
+  let text = patchBytes.toString('utf-8');
+  let changed = false;
+  for (const [token, value] of Object.entries(vars)) {
+    if (text.includes(token)) {
+      text = text.replaceAll(token, value);
+      changed = true;
+    }
+  }
+  return changed ? Buffer.from(text, 'utf-8') : patchBytes;
+}
+
 export function fetchAndPrepareSource(
   recipe: Partial<PackageRecipe> & { name: string; version: string },
   pDir: string,
   destdir: string,
   continueBuild: boolean = false,
   sourceEpoch?: number,
+  targetArch: string = 'aarch64',
+  prefixDir: string = process.env.PREFIX || PREFIX,
 ): string {
   const patchSnapshots = snapshotPatches(recipe, pDir);
   const rawSources =
@@ -370,7 +415,28 @@ export function fetchAndPrepareSource(
                   },
                 );
                 if (res.status === 0) {
-                  gitSuccess = true;
+                  if (existsSync(join(srcExtractDir, '.gitmodules'))) {
+                    const subRes = spawnSync(
+                      'git',
+                      [
+                        ...gitExtraArgs,
+                        '-C',
+                        srcExtractDir,
+                        'submodule',
+                        'update',
+                        '--init',
+                        '--recursive',
+                        '--depth',
+                        '1',
+                      ],
+                      { stdio: 'inherit' },
+                    );
+                    if (subRes.status === 0) {
+                      gitSuccess = true;
+                    }
+                  } else {
+                    gitSuccess = true;
+                  }
                 }
               }
             }
@@ -378,7 +444,18 @@ export function fetchAndPrepareSource(
         } else {
           const res = spawnSync(
             'git',
-            [...gitExtraArgs, 'clone', '--depth', '1', '--branch', ref, repoUrl, srcExtractDir],
+            [
+              ...gitExtraArgs,
+              'clone',
+              '--depth',
+              '1',
+              '--recurse-submodules',
+              '--shallow-submodules',
+              '--branch',
+              ref,
+              repoUrl,
+              srcExtractDir,
+            ],
             {
               stdio: 'inherit',
             },
@@ -390,7 +467,16 @@ export function fetchAndPrepareSource(
       } else {
         const res = spawnSync(
           'git',
-          [...gitExtraArgs, 'clone', '--depth', '1', srcUrl, srcExtractDir],
+          [
+            ...gitExtraArgs,
+            'clone',
+            '--depth',
+            '1',
+            '--recurse-submodules',
+            '--shallow-submodules',
+            srcUrl,
+            srcExtractDir,
+          ],
           {
             stdio: 'inherit',
           },
@@ -615,15 +701,17 @@ export function fetchAndPrepareSource(
     }
   }
 
-  // Apply patches strictly from the pre-hashed in-memory snapshot
+  // Apply patches strictly from the pre-hashed in-memory snapshot (with Termux placeholder substitution)
   if (patchSnapshots.size > 0) {
+    const patchVars = buildPatchVariables(recipe, workDir, targetArch, prefixDir);
     ciGroupStart(`[${recipe.name}] Applying ${patchSnapshots.size} patch(es)`);
     try {
       for (const [patch, patchBytes] of patchSnapshots.entries()) {
         console.log(`[${recipe.name}] Applying patch: ${patch}...`);
+        const preparedPatch = substitutePatchVariables(patchBytes, patchVars);
         const patchRes = spawnSync('patch', ['-p1'], {
           cwd: workDir,
-          input: patchBytes,
+          input: preparedPatch,
           stdio: ['pipe', 'pipe', 'pipe'],
           maxBuffer: 4 * 1024 * 1024,
         });
@@ -3058,16 +3146,19 @@ async function main(): Promise<void> {
           }
 
           // 3. Fetch source and apply patches
+          const prefixDir = process.env.PREFIX || PREFIX;
           const workDir = fetchAndPrepareSource(
             recipe,
             pDir,
             destdir,
             continueBuild,
             sourceEpochNum,
+            concreteBuildArch,
+            prefixDir,
           );
 
           // 4. Staging directories & environment
-          const prefixDir = process.env.PREFIX || PREFIX;
+          const hostBuildDir = join(destdir, 'hostbuild');
           try {
             mkdirSync(join(prefixDir, 'lib'), { recursive: true });
             writeFileSync(join(prefixDir, 'lib', 'libpthread.so'), 'INPUT(-lc)\n');
@@ -3111,6 +3202,8 @@ async function main(): Promise<void> {
             ...(existsSync(qtHostPath) ? { QT_HOST_PATH: qtHostPath } : {}),
             DESTDIR: stageDir,
             PREFIX: prefixDir,
+            HOSTBUILD_DIR: hostBuildDir,
+            SRC_DIR: workDir,
             RECIPE_DIR: resolve(pDir),
             RECIPE_VERSION: recipe.version,
             RECIPE_EPOCH: String(recipe.epoch),
@@ -3138,14 +3231,45 @@ async function main(): Promise<void> {
             delete env.RUSTFLAGS;
           }
 
-          // 5. Run compile phases inside workDir
-          for (const phase of ['prepare', 'configure', 'make', 'install']) {
+          // 5. Run compile phases inside workDir (host_build runs in HOSTBUILD_DIR with sanitized host env)
+          for (const phase of ['prepare', 'host_build', 'configure', 'make', 'install']) {
             const cmd = recipe.phases[phase];
             if (cmd) {
               if (!quiet) {
                 console.log(`[${recipe.name}] Running ${phase} phase...`);
               }
-              const res = spawnSync('sh', ['-c', cmd], { stdio: 'inherit', env, cwd: workDir });
+              let phaseEnv = env;
+              let phaseCwd = workDir;
+              if (phase === 'host_build') {
+                mkdirSync(hostBuildDir, { recursive: true });
+                phaseCwd = hostBuildDir;
+                phaseEnv = { ...env };
+                phaseEnv.PATH = `/usr/bin:/bin:/usr/local/bin:${process.env.PATH || ''}`;
+                for (const key of [
+                  'DESTDIR',
+                  'CC',
+                  'CXX',
+                  'CFLAGS',
+                  'CXXFLAGS',
+                  'LDFLAGS',
+                  'CPPFLAGS',
+                  'AR',
+                  'RANLIB',
+                  'STRIP',
+                  'AS',
+                  'ASPP',
+                  'PKG_CONFIG_PATH',
+                  'PKG_CONFIG_LIBDIR',
+                  'PKG_CONFIG_SYSROOT_DIR',
+                ]) {
+                  delete phaseEnv[key];
+                }
+              }
+              const res = spawnSync('sh', ['-c', cmd], {
+                stdio: 'inherit',
+                env: phaseEnv,
+                cwd: phaseCwd,
+              });
               if (res.status !== 0) {
                 throw new Error(`${phase} phase failed for ${recipe.name}`);
               }

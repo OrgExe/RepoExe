@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'sdl-gfx',
   version: '2.0.25',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'libs',
   interface: 'gui',
@@ -20,6 +20,7 @@ export default defineRecipe({
   deps: ['sdl'],
   resources: { zram: 0, swap: 0, tmpfs: 2 },
   phases: {
+    prepare: `sed -i 's/-version-info [^ ]*/-avoid-version/g' Makefile.in`,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in

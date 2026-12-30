@@ -15,7 +15,7 @@ export CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"`;
 export default defineRecipe({
   name: 'mirrormagic',
   version: '3.3.1+dfsg1',
-  revision: 2,
+  revision: 3,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -48,7 +48,7 @@ install -m 755 mirrormagic "\${DESTDIR}\${PREFIX}/bin/mirrormagic.bin"
 cat <<'EOF' > "\${DESTDIR}\${PREFIX}/bin/mirrormagic"
 #!/data/data/com.termux/files/usr/bin/sh
 APP_PREFIX="\${PREFIX:-/data/data/com.termux/files/usr}"
-cd "\${APP_PREFIX}/share/games/mirrormagic" && exec "\${APP_PREFIX}/bin/mirrormagic.bin" "$@"
+cd "\${APP_PREFIX}/share/games/mirrormagic" && exec "\${APP_PREFIX}/bin/mirrormagic.bin" -b "\${APP_PREFIX}/share/games/mirrormagic" "$@"
 EOF
 chmod 755 "\${DESTDIR}\${PREFIX}/bin/mirrormagic"
 for d in graphics levels music sounds; do

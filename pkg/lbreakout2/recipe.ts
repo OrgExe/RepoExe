@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'lbreakout2',
   version: '2.6.5',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -50,10 +50,15 @@ cat <<EOF > config.h
 EOF
 PKG_CFLAGS="$(pkg-config --cflags sdl SDL_mixer libpng zlib 2>/dev/null || echo "-I\${PREFIX}/include/SDL -D_GNU_SOURCE=1 -D_REENTRANT")"
 PKG_LIBS="$(pkg-config --libs sdl SDL_mixer libpng zlib 2>/dev/null || echo "-L\${PREFIX}/lib -lSDL -lSDL_mixer -lpng -lz")"
+cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+int setresuid(uid_t r, uid_t e, uid_t s) { (void)r; (void)e; (void)s; return 0; }
+int setresgid(gid_t r, gid_t e, gid_t s) { (void)r; (void)e; (void)s; return 0; }
+EOF
 "\${CC_BIN}" -O2 -fcommon -Wno-implicit-function-declaration -Wno-int-conversion -DHAVE_CONFIG_H \\
   -DAUDIO_ENABLED=1 -DSRC_DIR=\\"\${PREFIX}/share/lbreakout2\\" -DHI_DIR=\\"\${PREFIX}/var/games/lbreakout2\\" \\
   -I. -Icommon -Igui -Igame -Iclient \${PKG_CFLAGS} \${CFLAGS:-} \\
-  common/*.c $(find gui -name '*.c' ! -name 'list.c' | sort) game/*.c client/*.c \\
+  android_privdrop_stub.c common/*.c $(find gui -name '*.c' ! -name 'list.c' | sort) game/*.c client/*.c \\
   -o lbreakout2 \\
   -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib \${LDFLAGS:-} \${PKG_LIBS} -lm
 `,

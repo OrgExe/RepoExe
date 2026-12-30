@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'typespeed',
   version: '0.6.5',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   section: 'games',
   interface: 'tui',
@@ -46,7 +46,22 @@ export LIBS="-lncursesw"
   ac_cv_func_malloc_0_nonnull=yes \\
   ac_cv_func_realloc_0_nonnull=yes
 `,
-    make: `make -j4
+    make: `NDK="\${NDK:-/opt/android-ndk}"
+NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+case "\${TARGET_ARCH:-aarch64}" in
+  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24" ;;
+  arm) CLANG_PREFIX="armv7a-linux-androideabi24" ;;
+  x86_64) CLANG_PREFIX="x86_64-linux-android24" ;;
+  i686) CLANG_PREFIX="i686-linux-android24" ;;
+  *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
+esac
+cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+int setresuid(uid_t r, uid_t e, uid_t s) { (void)r; (void)e; (void)s; return 0; }
+int setresgid(gid_t r, gid_t e, gid_t s) { (void)r; (void)e; (void)s; return 0; }
+EOF
+"\${NDK_BIN}/\${CLANG_PREFIX}-clang" -O2 -c android_privdrop_stub.c -o android_privdrop_stub.o
+make -j4 LIBS="-lncursesw $(pwd)/android_privdrop_stub.o"
 `,
     install: `make DESTDIR="\${DESTDIR}" install
 if command -v termux-elf-cleaner >/dev/null 2>&1; then

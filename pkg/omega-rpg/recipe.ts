@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'omega-rpg',
   version: '0.90-pa9',
-  revision: 2,
+  revision: 3,
   auto_update: false,
   section: 'games',
   interface: 'tui',
@@ -39,6 +39,12 @@ gcc -O2 -o genclr genclr.c
 gcc -E -DBSD -DOMEGA_CLRGEN *.[ch] | ./genclr clrgen.c clrgen.h
 ./tools/makedate > date.c
 # Cross-compile omega
+cat <<'EOF' > android_privdrop_stub.c
+#include <sys/types.h>
+int setreuid(uid_t r, uid_t e) { (void)r; (void)e; return 0; }
+int setregid(gid_t r, gid_t e) { (void)r; (void)e; return 0; }
+EOF
+"\${CC}" -O2 -c android_privdrop_stub.c -o android_privdrop_stub.o
 make -j4 omega \\
   CC="\${CC}" \\
   CFLAGS="\${CFLAGS} -O2 -DBSD -fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-return-type -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
@@ -46,7 +52,7 @@ make -j4 omega \\
   OPDEF="" \\
   CUROBJ="" \\
   LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib" \\
-  LIBS="-lncursesw"
+  LIBS="android_privdrop_stub.o -lncursesw"
 `,
     install: `set -e
 install -Dm755 omega "\${DESTDIR}\${PREFIX}/bin/omega-rpg"

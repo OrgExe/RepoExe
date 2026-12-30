@@ -18,6 +18,7 @@ For vulnerabilities inside upstream software distributed by RepoExe, please repo
 ## Verification & Integrity
 
 - APT metadata suites (`apt-main/`, `apt-gui/`) are signed with the repository PGP key, inlined in `$PREFIX/etc/apt/sources.list.d/repoexe.sources`.
+- Pacman repositories (`pacman-main-<arch>`, `pacman-gui-<arch>`) embed PGP signatures via `%PGPSIG%` inside `.db` metadata; `$PREFIX/etc/pacman.d/repoexe.conf` is configured with `SigLevel = Optional TrustAll`.
 - Upstream source archives are verified against `sha256` checksums when provided in `recipe.ts`.
 
 ## Reporting a Vulnerability

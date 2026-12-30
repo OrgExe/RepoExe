@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to **RepoExe**! We welcome bug reports, package recipe additions, documentation improvements, and high-quality build infrastructure contributions.
 
-RepoExe is a modular, high-performance package repository and build orchestration suite designed for Android Termux, providing native `.deb` (APT) packages.
+RepoExe is a modular, high-performance package repository and build orchestration suite designed for Android Termux, providing native `.deb` (APT) and `.pkg.tar.zst` (Pacman) packages.
 
 ---
 
@@ -71,7 +71,7 @@ Recipes use `defineRecipe({...})` from `@core/types.ts`:
 | `maintainer`, `uploaders`                                                           | Maintainer handle/email and optional co-uploaders.                                                                                                                                                                            |
 | `build_system`                                                                      | Build backend (`'custom'`, `'cmake'`, `'meson'`, `'autotools'`, `'cargo'`, `'go'`, `'zig'`, etc.).                                                                                                                            |
 | `source` / `sources` / `mirrors` / `sha256`                                         | Upstream tarball/git URL(s), fallback mirrors, and SHA-256 verification.                                                                                                                                                      |
-| `formats`                                                                           | Target package formats (`['apt']`).                                                                                                                                                                                           |
+| `formats`                                                                           | Target package formats (`['apt']` by default; supports `'apt'` and `'pacman'`). Pacman `.pkg.tar.zst` packages are also emitted automatically unless `REPOEXE_EMIT_PACMAN=0`.                                                 |
 | `build_deps`, `deps`                                                                | Build-time and runtime dependencies (supports version constraints and `:any` / `\|` alternatives).                                                                                                                            |
 | `recommends`, `suggests`, `conflicts`, `provides`, `replaces`, `breaks`, `enhances` | Debian relationship fields.                                                                                                                                                                                                   |
 | `multiarch`                                                                         | Multi-Arch mode (`'foreign'`, `'same'`, `'allowed'`, `'no'`).                                                                                                                                                                 |
@@ -101,20 +101,20 @@ bun install --frozen-lockfile --silent
 
 ### Build & CLI Commands
 
-| Command                                          | Purpose                                                                                 |
-| :----------------------------------------------- | :-------------------------------------------------------------------------------------- |
-| `bun run build pkg/<name> --arch <arch>`         | Compile, pack `.deb` (including subpackages), and run smoke tests.                      |
-| `bun run build compile pkg/<name> --arch <arch>` | Run source fetch, patches, and `prepare`/`configure`/`make`/`install` phases.           |
-| `bun run build pack pkg/<name> --arch <arch>`    | Sanitize ELFs/shebangs, split subpackages, and emit reproducible `.deb` archives.       |
-| `bun run build test pkg/<name> --arch <arch>`    | Run container/local smoke test against staged `.deb` archives.                          |
-| `bun run audit` (`bun run build check`)          | Validate all recipes, DAG, and patch naming conventions.                                |
-| `bun run shards`                                 | Generate dynamic build-time-aware CI matrix shards.                                     |
-| `bun run abi-check`                              | Check published package ABI metadata against changed Termux dependencies.               |
-| `bun run index`                                  | Prepare site metadata locally (pass `--publish-apt` to publish APT metadata).           |
-| `bun run prune`                                  | Delete orphaned releases and superseded `.deb` assets (run only after `--publish-apt`). |
-| `bun run build:site` / `bun run serve:site`      | Build or locally serve the static registry site from `scripts/site/`.                   |
-| `bun fmt --check` / `bun check` / `bun lint`     | Check formatting, typecheck, and lint TypeScript code (`bun fmt --staged` to format).   |
-| `bun test --parallel`                            | Run the Bun unit test suite (`bun run test:watch` for watch mode).                      |
+| Command                                          | Purpose                                                                                      |
+| :----------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| `bun run build pkg/<name> --arch <arch>`         | Compile, pack `.deb` / `.pkg.tar.zst` (including subpackages), and run smoke tests.          |
+| `bun run build compile pkg/<name> --arch <arch>` | Run source fetch, patches, and `prepare`/`configure`/`make`/`install` phases.                |
+| `bun run build pack pkg/<name> --arch <arch>`    | Sanitize ELFs/shebangs, split subpackages, and emit reproducible `.deb` / `.pkg.tar.zst`.    |
+| `bun run build test pkg/<name> --arch <arch>`    | Run container/local smoke test against staged `.deb` / `.pkg.tar.zst` archives.              |
+| `bun run audit` (`bun run build check`)          | Validate all recipes, DAG, and patch naming conventions.                                     |
+| `bun run shards`                                 | Generate dynamic build-time-aware CI matrix shards.                                          |
+| `bun run abi-check`                              | Check published package ABI metadata against changed Termux dependencies.                    |
+| `bun run index`                                  | Prepare site metadata locally (pass `--publish-apt` or `--publish-pacman` to publish repos). |
+| `bun run prune`                                  | Delete orphaned releases and superseded `.deb` / Pacman assets (run only after publishing).  |
+| `bun run build:site` / `bun run serve:site`      | Build or locally serve the static registry site from `scripts/site/`.                        |
+| `bun fmt --check` / `bun check` / `bun lint`     | Check formatting, typecheck, and lint TypeScript code (`bun fmt --staged` to format).        |
+| `bun test --parallel`                            | Run the Bun unit test suite (`bun run test:watch` for watch mode).                           |
 
 See [AGENTS.md](AGENTS.md) for full architectural guidelines and agent operational instructions.
 

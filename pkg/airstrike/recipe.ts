@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'airstrike',
   version: '0.99+1.0pre6a',
-  revision: 1,
+  revision: 2,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -42,7 +42,13 @@ CFILES="$(find src -name '*.c' | sort)"
   -o airstrike \\
   -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib \${LDFLAGS:-} \${SDL_LIBS} -lm
 `,
-    install: `install -Dm755 airstrike "\${DESTDIR}\${PREFIX}/bin/airstrike"
+    install: `install -Dm755 airstrike "\${DESTDIR}\${PREFIX}/bin/airstrike.bin"
+cat <<'EOF' > "\${DESTDIR}\${PREFIX}/bin/airstrike"
+#!/data/data/com.termux/files/usr/bin/sh
+APP_PREFIX="\${PREFIX:-/data/data/com.termux/files/usr}"
+cd "\${APP_PREFIX}/share/airstrike" && exec "\${APP_PREFIX}/bin/airstrike.bin" "$@"
+EOF
+chmod 755 "\${DESTDIR}\${PREFIX}/bin/airstrike"
 install -Dm644 airstrikerc "\${DESTDIR}\${PREFIX}/etc/airstrikerc"
 install -d "\${DESTDIR}\${PREFIX}/share/airstrike/data"
 cp -R data/* "\${DESTDIR}\${PREFIX}/share/airstrike/data/"
@@ -56,9 +62,9 @@ Exec=airstrike
 Categories=Game;ArcadeGame;
 EOF
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
-  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/airstrike" 2>/dev/null || true
+  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/airstrike.bin" 2>/dev/null || true
 fi
 `,
-    test: elfTest('airstrike'),
+    test: elfTest('airstrike.bin'),
   },
 });

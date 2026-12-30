@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'dossizola',
   version: '1.0',
-  revision: 2,
+  revision: 3,
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -48,7 +48,7 @@ SDL_LIBS="$(pkg-config --libs sdl SDL_image 2>/dev/null || echo "-L\${PREFIX}/li
 `,
     install: `install -Dm755 dossizola-bin "\${DESTDIR}\${PREFIX}/bin/dossizola"
 install -d "\${DESTDIR}\${PREFIX}/share/dossizola/images"
-cp -R dossizola/images/*.png "\${DESTDIR}\${PREFIX}/share/dossizola/images/"
+cp -R dossizola/images/* "\${DESTDIR}\${PREFIX}/share/dossizola/images/"
 chmod -R a+rX,g-w,o-w "\${DESTDIR}\${PREFIX}/share/dossizola"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/dossizola" 2>/dev/null || true

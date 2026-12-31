@@ -512,6 +512,34 @@ jobs:
           zram: ${{ matrix.zram }}
           swap: ${{ matrix.swap }}
 
+      - name: Detect OCaml Cache Need
+        id: ocaml-meta
+        env:
+          PKG_NAMES: ${{ matrix.packages || matrix.package }}
+        run: |
+          if echo " ${PKG_NAMES} " | grep -qE ' (ocaml|opam|unison|haxe) '; then
+            OCAML_VER="$(sed -n "s/^[[:space:]]*version:[[:space:]]*'\([^']*\)'.*/\1/p" pkg/ocaml/recipe.ts | head -n1)"
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "version=${OCAML_VER}" >> "$GITHUB_OUTPUT"
+            mkdir -p .ocaml-cache
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore OCaml Toolchain Cache
+        id: ocaml-cache
+        if: steps.ocaml-meta.outputs.needed == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .ocaml-cache/host-ocaml-${{ steps.ocaml-meta.outputs.version }}
+            .ocaml-cache/cross-${{ steps.ocaml-meta.outputs.version }}-${{ matrix.arch }}
+          key: ocaml-${{ steps.ocaml-meta.outputs.version }}-${{ matrix.arch }}-${{ hashFiles('scripts/setup/ocaml.sh') }}
+
+      - name: Ensure OCaml Cache Writable
+        if: steps.ocaml-meta.outputs.needed == 'true'
+        run: sudo chmod -R 777 .ocaml-cache 2>/dev/null || true
+
       - name: Restore Toolchain & Build Caches
         if: matrix.cache
         uses: actions/cache/restore@v6
@@ -834,6 +862,15 @@ jobs:
           rm -rf .cache/zig/z /tmp/* 2>/dev/null || true
           find .cache -name "*.tar.gz" -delete 2>/dev/null || true
           sudo chmod -R 777 .sccache .gocache .gomodcache .cargoregistry .cargogit .cache 2>/dev/null || true
+
+      - name: Save OCaml Toolchain Cache
+        uses: actions/cache/save@v6
+        if: steps.ocaml-meta.outputs.needed == 'true' && steps.ocaml-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'push') && success()
+        with:
+          path: |
+            .ocaml-cache/host-ocaml-${{ steps.ocaml-meta.outputs.version }}
+            .ocaml-cache/cross-${{ steps.ocaml-meta.outputs.version }}-${{ matrix.arch }}
+          key: ocaml-${{ steps.ocaml-meta.outputs.version }}-${{ matrix.arch }}-${{ hashFiles('scripts/setup/ocaml.sh') }}
 
       - name: Save Shared Termux Deb Cache
         uses: actions/cache/save@v6

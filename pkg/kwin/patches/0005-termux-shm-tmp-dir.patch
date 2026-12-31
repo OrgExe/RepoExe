@@ -1,0 +1,11 @@
+--- a/src/core/shmgraphicsbufferallocator.cpp
++++ b/src/core/shmgraphicsbufferallocator.cpp
+@@ -109,7 +109,7 @@ GraphicsBuffer *ShmGraphicsBufferAllocator::allocate(const GraphicsBufferOptions
+ 
+     fcntl(fd.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
+ #else
+-    char templateName[] = "/tmp/kwin-shm-XXXXXX";
++    char templateName[] = "@TERMUX_PREFIX@/tmp/kwin-shm-XXXXXX";
+     FileDescriptor fd{mkstemp(templateName)};
+     if (!fd.isValid()) {
+         return nullptr;

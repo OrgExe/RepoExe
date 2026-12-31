@@ -1,0 +1,13 @@
+--- a/src/backends/x11/x11_windowed_backend.cpp
++++ b/src/backends/x11/x11_windowed_backend.cpp
+@@ -350,7 +350,9 @@ void X11WindowedBackend::createOutputs()
+ 
+     // we need to multiply the initial window size with the scale in order to
+     // create an output window of this size in the end
+-    const QSize pixelSize = m_options.outputSize * m_options.outputScale;
++    const QSize pixelSize = (m_options.fullscreen && m_screen)
++        ? QSize(m_screen->width_in_pixels, m_screen->height_in_pixels)
++        : m_options.outputSize * m_options.outputScale;
+     for (int i = 0; i < m_options.outputCount; ++i) {
+         auto *output = new X11WindowedOutput(this);
+         output->init(pixelSize, m_options.outputScale, m_options.fullscreen);

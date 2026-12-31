@@ -40,6 +40,11 @@ import {
   parseFilenameDebVersion,
 } from '../core/fetcher.ts';
 import { parseRecipe } from '../core/parser.ts';
+import {
+  createGhReleaseApiClient,
+  publishReleaseAssetsAtomic,
+  type UploadFileEntry,
+} from '../core/release_upload.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import type { PackageRecipe, SubpackageDefinition } from '../core/types.ts';
 import { formatDebianVersion, satisfiesVersionConstraint } from '../core/version.ts';
@@ -3412,9 +3417,9 @@ export async function prepareSite(
   }
 }
 
-export function publishFlatAptReleases(
+export async function publishFlatAptReleases(
   aptReleasesDir: string = join(process.cwd(), 'apt-releases'),
-): void {
+): Promise<void> {
   if (!existsSync(aptReleasesDir)) {
     throw new Error(`Flat APT metadata directory not found: ${aptReleasesDir}`);
   }
@@ -3423,17 +3428,19 @@ export function publishFlatAptReleases(
     .map((d) => d.name)
     .sort();
 
+  const client = createGhReleaseApiClient();
+
   for (const tag of suiteDirs) {
     const dirPath = join(aptReleasesDir, tag);
-    const files = readdirSync(dirPath)
+    const files: UploadFileEntry[] = readdirSync(dirPath)
       .filter((f) => !f.startsWith('.'))
-      .map((f) => join(dirPath, f));
+      .map((f) => ({ name: f, path: join(dirPath, f), atomic: true }));
     if (files.length === 0) {
       continue;
     }
 
-    const viewRes = spawnSync('gh', ['release', 'view', tag], { encoding: 'utf-8' });
-    if (viewRes.status !== 0) {
+    let release = await client.getRelease(tag);
+    if (!release) {
       const createRes = spawnSync(
         'gh',
         [
@@ -3452,25 +3459,24 @@ export function publishFlatAptReleases(
           `Failed to create GitHub release '${tag}': ${createRes.stderr || createRes.stdout}`,
         );
       }
+      release = await client.getRelease(tag);
+      if (!release) {
+        throw new Error(`Created GitHub release '${tag}' but failed to fetch it via REST API.`);
+      }
     }
 
-    const uploadRes = spawnSync('gh', ['release', 'upload', tag, ...files, '--clobber'], {
-      encoding: 'utf-8',
-    });
-    if (uploadRes.status !== 0) {
-      throw new Error(
-        `Failed to upload APT metadata to release '${tag}': ${uploadRes.stderr || uploadRes.stdout}`,
-      );
-    }
+    const result = await publishReleaseAssetsAtomic(client, release, files);
+    const swapNote = result.swapped > 0 ? `, ${result.swapped} swapped` : '';
+    const cleanupNote = result.cleanedTmp > 0 ? `, ${result.cleanedTmp} stale tmp cleaned` : '';
     console.log(
-      `✓ Published flat APT metadata to GitHub Release '${tag}' (${files.length} files).`,
+      `✓ Published flat APT metadata to GitHub Release '${tag}' (${result.uploaded} files${swapNote}${cleanupNote}).`,
     );
   }
 }
 
 if (import.meta.main) {
   if (process.argv.includes('--publish-apt')) {
-    publishFlatAptReleases();
+    await publishFlatAptReleases();
   } else if (process.argv.includes('--publish-pacman')) {
     const { publishPacmanReleases } = await import('../builders/pacman.ts');
     await publishPacmanReleases();

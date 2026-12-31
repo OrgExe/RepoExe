@@ -21,6 +21,11 @@ import {
   type VersionOperator,
 } from '../core/dependencies.ts';
 import { parseRecipe } from '../core/parser.ts';
+import {
+  createGhReleaseApiClient,
+  publishReleaseAssetsAtomic,
+  type UploadFileEntry,
+} from '../core/release_upload.ts';
 import type { PackageRecipe } from '../core/types.ts';
 import { getPackageSourceDateEpoch } from './debian.ts';
 
@@ -554,6 +559,22 @@ export function parsePkgInfo(raw: string): ParsedPkgInfo {
   return info;
 }
 
+/**
+ * Reads only `.PKGINFO` from a `.pkg.tar.zst` archive to extract its `pkgname` without hashing or
+ * listing payload files.
+ */
+function readPacmanPkgName(pkgPath: string): string {
+  const absPath = resolve(pkgPath);
+  if (!existsSync(absPath)) {
+    throw new Error(`Pacman package not found: ${pkgPath}`);
+  }
+  const pkgInfoRaw = execFileSync('bsdtar', ['-xOf', absPath, '.PKGINFO'], {
+    encoding: 'utf-8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return parsePkgInfo(pkgInfoRaw).pkgname;
+}
+
 /** Extracts `.PKGINFO` and payload file listing from a `.pkg.tar.zst` package archive. */
 export function inspectPacmanArchive(pkgPath: string): PacmanRepoEntry {
   const absPath = resolve(pkgPath);
@@ -924,6 +945,7 @@ export async function publishPacmanReleases(
   let nextIdx = 0;
   const concurrency = Math.min(4, suiteDirs.length);
   const errors: string[] = [];
+  const client = createGhReleaseApiClient();
 
   const worker = async (): Promise<void> => {
     while (nextIdx < suiteDirs.length) {
@@ -936,48 +958,12 @@ export async function publishPacmanReleases(
         continue;
       }
 
-      let existingMap = snapshotAssets.get(tag);
-      let releaseExists = Boolean(existingMap);
-      if (!releaseExists) {
-        const viewRes = await runGh(['release', 'view', tag, '--json', 'assets']);
-        if (viewRes.status === 0) {
-          releaseExists = true;
-          existingMap = new Map<string, number>();
-          try {
-            const parsed = JSON.parse(viewRes.stdout) as {
-              assets?: Array<{ name?: string; size?: number; state?: string }>;
-            };
-            for (const a of parsed.assets || []) {
-              if (a.name && typeof a.size === 'number' && (!a.state || a.state === 'uploaded')) {
-                existingMap.set(a.name, a.size);
-              }
-            }
-          } catch {}
-        }
-      }
-
-      if (!releaseExists) {
-        const createRes = await runGh([
-          'release',
-          'create',
-          tag,
-          '--title',
-          `Pacman Repository (${tag})`,
-          '--notes',
-          `Automated ALPM repository database for ${tag}.`,
-        ]);
-        if (createRes.status !== 0) {
-          errors.push(
-            `Failed to create GitHub release '${tag}': ${createRes.stderr || createRes.stdout}`,
-          );
-          continue;
-        }
-      }
-
-      const filesToUpload: string[] = [];
+      const existingMap = snapshotAssets.get(tag);
+      const filesToUpload: UploadFileEntry[] = [];
       let skipped = 0;
       for (const f of allFiles) {
-        if (f.name.endsWith('.pkg.tar.zst') && existingMap?.has(f.name)) {
+        const isPkg = f.name.endsWith('.pkg.tar.zst');
+        if (isPkg && existingMap?.has(f.name)) {
           try {
             const localSize = statSync(f.path).size;
             if (existingMap.get(f.name) === localSize) {
@@ -986,7 +972,11 @@ export async function publishPacmanReleases(
             }
           } catch {}
         }
-        filesToUpload.push(f.path);
+        filesToUpload.push({
+          name: f.name,
+          path: f.path,
+          atomic: !isPkg,
+        });
       }
 
       if (filesToUpload.length === 0) {
@@ -994,17 +984,72 @@ export async function publishPacmanReleases(
         continue;
       }
 
-      const uploadRes = await runGh(['release', 'upload', tag, ...filesToUpload, '--clobber']);
-      if (uploadRes.status !== 0) {
-        errors.push(
-          `Failed to upload Pacman metadata to release '${tag}': ${uploadRes.stderr || uploadRes.stdout}`,
+      try {
+        let release = await client.getRelease(tag);
+        if (!release) {
+          const createRes = await runGh([
+            'release',
+            'create',
+            tag,
+            '--title',
+            `Pacman Repository (${tag})`,
+            '--notes',
+            `Automated ALPM repository database for ${tag}.`,
+          ]);
+          if (createRes.status !== 0) {
+            errors.push(
+              `Failed to create GitHub release '${tag}': ${createRes.stderr || createRes.stdout}`,
+            );
+            continue;
+          }
+          release = await client.getRelease(tag);
+          if (!release) {
+            errors.push(`Created GitHub release '${tag}' but failed to fetch it via REST API.`);
+            continue;
+          }
+        }
+
+        // If snapshot was unavailable, still skip unchanged `.pkg.tar.zst` assets using live release metadata.
+        const effectiveFiles: UploadFileEntry[] = [];
+        if (!existingMap) {
+          const liveSizes = new Map<string, number>();
+          for (const a of release.assets) {
+            if (a.name && (!a.state || a.state === 'uploaded')) {
+              liveSizes.set(a.name, a.size);
+            }
+          }
+          for (const f of filesToUpload) {
+            if (!f.atomic && liveSizes.has(f.name)) {
+              try {
+                if (liveSizes.get(f.name) === statSync(f.path).size) {
+                  skipped++;
+                  continue;
+                }
+              } catch {}
+            }
+            effectiveFiles.push(f);
+          }
+        } else {
+          effectiveFiles.push(...filesToUpload);
+        }
+
+        if (effectiveFiles.length === 0) {
+          console.log(`✓ Pacman release '${tag}' already up to date (${skipped} unchanged).`);
+          continue;
+        }
+
+        const result = await publishReleaseAssetsAtomic(client, release, effectiveFiles);
+        const skipNote = skipped > 0 ? `, ${skipped} unchanged skipped` : '';
+        const swapNote = result.swapped > 0 ? `, ${result.swapped} swapped` : '';
+        const cleanupNote = result.cleanedTmp > 0 ? `, ${result.cleanedTmp} stale tmp cleaned` : '';
+        console.log(
+          `✓ Published Pacman metadata to GitHub Release '${tag}' (${result.uploaded} uploaded${swapNote}${skipNote}${cleanupNote}).`,
         );
-        continue;
+      } catch (err) {
+        errors.push(
+          `Failed to upload Pacman metadata to release '${tag}': ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
-      const skipNote = skipped > 0 ? `, ${skipped} unchanged skipped` : '';
-      console.log(
-        `✓ Published Pacman metadata to GitHub Release '${tag}' (${filesToUpload.length} uploaded${skipNote}).`,
-      );
     }
   };
 
@@ -1233,6 +1278,9 @@ export function buildPacmanReposFromDir(
             continue;
           }
 
+          const newPkgNames = new Set(bucket.paths.map((p) => readPacmanPkgName(p)));
+          const supersededRemotePkgs = new Set<string>();
+
           if (missingRemotePkgs.length > 0) {
             console.log(
               `[pacman] Syncing ${missingRemotePkgs.length} missing package(s) into '${key}' DB...`,
@@ -1242,6 +1290,14 @@ export function buildPacmanReposFromDir(
               for (const name of missingRemotePkgs) {
                 const fullPath = join(missingDir, name);
                 if (!existsSync(fullPath)) {
+                  continue;
+                }
+                const pkgName = readPacmanPkgName(fullPath);
+                if (newPkgNames.has(pkgName)) {
+                  supersededRemotePkgs.add(name);
+                  console.log(
+                    `[pacman] Skipping superseded remote package '${name}' for '${key}' (replaced by new build of '${pkgName}').`,
+                  );
                   continue;
                 }
                 if (fingerprint) {
@@ -1256,7 +1312,10 @@ export function buildPacmanReposFromDir(
             }
           }
 
-          allowedFilenames = new Set([...remotePkgNames, ...newBasenames]);
+          allowedFilenames = new Set([
+            ...remotePkgNames.filter((n) => !supersededRemotePkgs.has(n)),
+            ...newBasenames,
+          ]);
         } else if (bucket.paths.length === 0) {
           continue;
         }

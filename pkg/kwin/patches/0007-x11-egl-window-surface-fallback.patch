@@ -1,0 +1,448 @@
+diff -ruN a/src/backends/x11/x11_windowed_backend.cpp b/src/backends/x11/x11_windowed_backend.cpp
+--- a/src/backends/x11/x11_windowed_backend.cpp	2026-12-31 14:50:18.117202251 +0530
++++ b/src/backends/x11/x11_windowed_backend.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -13,6 +13,8 @@
+ 
+ #include "core/gpumanager.h"
+ #include "core/renderdevice.h"
++#include "opengl/egldisplay.h"
++#include <epoxy/egl.h>
+ #include "pointer_input.h"
+ #include "utils/xcbutils.h"
+ #include "x11_windowed_egl_backend.h"
+@@ -288,6 +290,21 @@
+             }
+         }
+     }
++
++    if (!m_renderDevice && qEnvironmentVariable("KWIN_COMPOSE") != "Q") {
++        // Fallback for environments without /dev/dri render nodes (e.g. Android Termux with Zink/Turnip)
++        if (!m_options.display.isEmpty()) {
++            qputenv("DISPLAY", m_options.display.toLocal8Bit());
++        }
++        qputenv("EGL_PLATFORM", "x11");
++        if (::EGLDisplay eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY); eglDpy != EGL_NO_DISPLAY) {
++            if (auto eglDisplay = EglDisplay::create(eglDpy, nullptr)) {
++                m_ownedRenderDevice = std::make_unique<RenderDevice>(nullptr, std::move(eglDisplay));
++                m_renderDevice = m_ownedRenderDevice.get();
++                qCInfo(KWIN_X11WINDOWED) << "Using non-GBM EGL X11 window surface fallback";
++            }
++        }
++    }
+ 
+     xcb_depth_iterator_t it = xcb_screen_allowed_depths_iterator(m_screen);
+     while (it.rem > 0) {
+diff -ruN a/src/backends/x11/x11_windowed_backend.h b/src/backends/x11/x11_windowed_backend.h
+--- a/src/backends/x11/x11_windowed_backend.h	2026-12-31 14:50:18.117202251 +0530
++++ b/src/backends/x11/x11_windowed_backend.h	2026-12-31 14:50:18.121202251 +0530
+@@ -174,6 +174,7 @@
+     FormatModifierMap m_driFormats;
+ 
+     RenderDevice *m_renderDevice = nullptr;
++    std::unique_ptr<RenderDevice> m_ownedRenderDevice;
+ 
+     QList<X11WindowedOutput *> m_outputs;
+     QHash<int, xcb_render_pictformat_t> m_pictureFormats;
+diff -ruN a/src/backends/x11/x11_windowed_egl_backend.cpp b/src/backends/x11/x11_windowed_egl_backend.cpp
+--- a/src/backends/x11/x11_windowed_egl_backend.cpp	2026-12-31 15:47:35.423822893 +0530
++++ b/src/backends/x11/x11_windowed_egl_backend.cpp	2026-12-31 15:47:49.131822888 +0530
+@@ -8,8 +8,11 @@
+ */
+ #include "x11_windowed_egl_backend.h"
+ #include "core/gbmgraphicsbufferallocator.h"
++#include "opengl/eglcontext.h"
++#include "opengl/egldisplay.h"
+ #include "opengl/eglnativefence.h"
+ #include "opengl/eglswapchain.h"
+ #include "opengl/glrendertimequery.h"
++#include "opengl/gltexture.h"
+ #include "x11_windowed_backend.h"
+ #include "x11_windowed_logging.h"
+@@ -29,15 +32,108 @@
+ 
+ X11WindowedEglPrimaryLayer::~X11WindowedEglPrimaryLayer()
+ {
++    if (m_eglSurface != EGL_NO_SURFACE) {
++        if (EglDisplay *display = m_backend->eglDisplayObject()) {
++            eglDestroySurface(display->handle(), m_eglSurface);
++        }
++        m_eglSurface = EGL_NO_SURFACE;
++    }
++}
++
++bool X11WindowedEglPrimaryLayer::ensureWindowSurface()
++{
++    EglDisplay *display = m_backend->eglDisplayObject();
++    if (!display) {
++        return false;
++    }
++    if (m_eglSurface != EGL_NO_SURFACE) {
++        return true;
++    }
++    const EGLint renderableType = m_backend->openglContext()->isOpenGLES() ? EGL_OPENGL_ES2_BIT : EGL_OPENGL_BIT;
++    const EGLint attribs[] = {
++        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
++        EGL_RENDERABLE_TYPE, renderableType,
++        EGL_RED_SIZE, 8,
++        EGL_GREEN_SIZE, 8,
++        EGL_BLUE_SIZE, 8,
++        EGL_ALPHA_SIZE, 8,
++        EGL_NONE,
++    };
++    EGLConfig config = nullptr;
++    EGLint numConfigs = 0;
++    if (!eglChooseConfig(display->handle(), attribs, &config, 1, &numConfigs) || numConfigs == 0) {
++        qCWarning(KWIN_X11WINDOWED) << "Failed to choose EGL window config:" << eglGetError();
++        return false;
++    }
++    m_eglSurface = eglCreateWindowSurface(display->handle(), config, reinterpret_cast<EGLNativeWindowType>(m_output->window()), nullptr);
++    if (m_eglSurface == EGL_NO_SURFACE) {
++        qCWarning(KWIN_X11WINDOWED) << "Failed to create EGL window surface:" << eglGetError();
++        return false;
++    }
++    return true;
++}
++
++bool X11WindowedEglPrimaryLayer::makeWindowSurfaceCurrent()
++{
++    if (!ensureWindowSurface()) {
++        return false;
++    }
++    if (!eglMakeCurrent(m_backend->eglDisplayObject()->handle(), m_eglSurface, m_eglSurface, m_backend->openglContext()->handle())) {
++        qCWarning(KWIN_X11WINDOWED) << "Failed to make EGL window surface current:" << eglGetError();
++        return false;
++    }
++    return true;
+ }
+ 
+ std::optional<OutputLayerBeginFrameInfo> X11WindowedEglPrimaryLayer::doBeginFrame()
+ {
++    const QSize bufferSize = m_output->modeSize();
++    if (!m_backend->drmDevice()) {
++        m_usingWindowSurface = true;
++        if (!ensureWindowSurface()) {
++            return std::nullopt;
++        }
++        if (!m_backend->openglContext()->makeCurrent()) {
++            return std::nullopt;
++        }
++        if (!m_windowFbo || m_windowFbo->size() != bufferSize) {
++            m_windowFbo.reset();
++            m_windowTexture = GLTexture::allocate(GL_RGBA8, bufferSize);
++            if (!m_windowTexture) {
++                return std::nullopt;
++            }
++            m_windowFbo = std::make_unique<GLFramebuffer>(m_windowTexture.get(), GLFramebuffer::CombinedDepthStencil);
++            if (!m_windowFbo->valid()) {
++                m_windowFbo.reset();
++                m_windowTexture.reset();
++                return std::nullopt;
++            }
++        }
++        GLFramebuffer::pushFramebuffer(m_windowFbo.get());
++        const GLboolean scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
++        if (scissorEnabled) {
++            glDisable(GL_SCISSOR_TEST);
++        }
++        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
++        if (scissorEnabled) {
++            glEnable(GL_SCISSOR_TEST);
++        }
++        GLFramebuffer::popFramebuffer();
++        m_output->clearExposedArea();
++        m_query = std::make_unique<GLRenderTimeQuery>(m_backend->openglContextRef());
++        m_query->begin();
++        return OutputLayerBeginFrameInfo{
++            .renderTarget = RenderTarget(m_windowFbo.get()),
++            .repaint = Region::infinite(),
++        };
++    }
++
++    m_usingWindowSurface = false;
+     if (!m_backend->openglContext()->makeCurrent()) {
+         return std::nullopt;
+     }
+ 
+-    const QSize bufferSize = m_output->modeSize();
+     if (!m_swapchain || m_swapchain->size() != bufferSize) {
+         const uint32_t format = DRM_FORMAT_XRGB8888;
+         const FormatModifierMap formatTable = m_backend->backend()->driFormats();
+@@ -70,6 +166,35 @@
+ {
+     m_query->end();
+     frame->addRenderTimeQuery(std::move(m_query));
++    if (m_usingWindowSurface) {
++        if (!m_windowFbo || !makeWindowSurfaceCurrent()) {
++            return false;
++        }
++        const QSize size = m_windowFbo->size();
++        const GLboolean scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
++        if (scissorEnabled) {
++            glDisable(GL_SCISSOR_TEST);
++        }
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_windowFbo->handle());
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++        glBlitFramebuffer(0, 0, size.width(), size.height(),
++                          0, 0, size.width(), size.height(),
++                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++        if (scissorEnabled) {
++            glEnable(GL_SCISSOR_TEST);
++        }
++        const bool swapped = eglSwapBuffers(m_backend->eglDisplayObject()->handle(), m_eglSurface);
++        if (!swapped) {
++            qCWarning(KWIN_X11WINDOWED) << "eglSwapBuffers failed:" << eglGetError();
++        }
++        m_backend->openglContext()->makeCurrent();
++        if (!swapped) {
++            return false;
++        }
++        m_output->setEglPresented(true);
++        return true;
++    }
+     EGLNativeFence releaseFence{m_backend->eglDisplayObject()};
+     m_swapchain->release(m_buffer, releaseFence.fileDescriptor().duplicate());
+     m_output->setPrimaryBuffer(m_buffer->buffer());
+@@ -83,6 +208,12 @@
+ 
+ FormatModifierMap X11WindowedEglPrimaryLayer::supportedDrmFormats() const
+ {
++    if (!m_backend->drmDevice()) {
++        return {
++            {DRM_FORMAT_ARGB8888, {DRM_FORMAT_MOD_INVALID}},
++            {DRM_FORMAT_XRGB8888, {DRM_FORMAT_MOD_INVALID}},
++        };
++    }
+     return m_backend->backend()->driFormats();
+ }
+ 
+@@ -90,6 +221,8 @@
+ {
+     m_buffer.reset();
+     m_swapchain.reset();
++    m_windowFbo.reset();
++    m_windowTexture.reset();
+ }
+ 
+ X11WindowedEglCursorLayer::X11WindowedEglCursorLayer(X11WindowedEglBackend *backend, X11WindowedOutput *output)
+@@ -213,8 +346,18 @@
+     const auto &outputs = m_backend->outputs();
+     for (const auto &output : outputs) {
+         X11WindowedOutput *x11Output = static_cast<X11WindowedOutput *>(output);
++        auto primaryLayer = std::make_unique<X11WindowedEglPrimaryLayer>(this, x11Output);
++        if (!drmDevice()) {
++            if (!primaryLayer->makeWindowSurfaceCurrent()) {
++                for (const auto &added : outputs) {
++                    static_cast<X11WindowedOutput *>(added)->setOutputLayers({});
++                }
++                return false;
++            }
++            openglContext()->makeCurrent();
++        }
+         std::vector<std::unique_ptr<OutputLayer>> layers;
+-        layers.push_back(std::make_unique<X11WindowedEglPrimaryLayer>(this, x11Output));
++        layers.push_back(std::move(primaryLayer));
+         layers.push_back(std::make_unique<X11WindowedEglCursorLayer>(this, x11Output));
+         x11Output->setOutputLayers(std::move(layers));
+     }
+diff -ruN a/src/backends/x11/x11_windowed_egl_backend.h b/src/backends/x11/x11_windowed_egl_backend.h
+--- a/src/backends/x11/x11_windowed_egl_backend.h	2026-12-31 14:50:18.117202251 +0530
++++ b/src/backends/x11/x11_windowed_egl_backend.h	2026-12-31 14:50:18.121202251 +0530
+@@ -11,6 +11,7 @@
+ #include "core/outputlayer.h"
+ #include "opengl/eglbackend.h"
+ #include "opengl/glutils.h"
++#include <epoxy/egl.h>
+ 
+ namespace KWin
+ {
+@@ -34,10 +35,17 @@
+     FormatModifierMap supportedDrmFormats() const override;
+     void releaseBuffers() override;
+ 
++    bool ensureWindowSurface();
++    bool makeWindowSurfaceCurrent();
++
+ private:
+     std::shared_ptr<EglSwapchain> m_swapchain;
+     std::shared_ptr<EglSwapchainSlot> m_buffer;
+     std::unique_ptr<GLRenderTimeQuery> m_query;
++    std::unique_ptr<GLTexture> m_windowTexture;
++    std::unique_ptr<GLFramebuffer> m_windowFbo;
++    ::EGLSurface m_eglSurface = EGL_NO_SURFACE;
++    bool m_usingWindowSurface = false;
+     X11WindowedOutput *const m_output;
+     X11WindowedEglBackend *const m_backend;
+ };
+diff -ruN a/src/backends/x11/x11_windowed_output.cpp b/src/backends/x11/x11_windowed_output.cpp
+--- a/src/backends/x11/x11_windowed_output.cpp	2026-12-31 15:11:38.748324302 +0530
++++ b/src/backends/x11/x11_windowed_output.cpp	2026-12-31 15:11:43.800324300 +0530
+@@ -25,10 +25,13 @@
+ #endif
+ 
+ #include <QIcon>
++#include <QMetaObject>
+ #include <QPainter>
+ 
+ #include <drm_fourcc.h>
++#include <chrono>
+ #include <ranges>
++#include <utility>
+ #include <xcb/dri3.h>
+ #include <xcb/shm.h>
+ #include <xcb/xinput.h>
+@@ -310,9 +313,10 @@
+ 
+ void X11WindowedOutput::handlePresentCompleteNotify(xcb_present_complete_notify_event_t *event)
+ {
+-    std::chrono::microseconds timestamp(event->ust);
+-    m_frame->presented(timestamp, PresentationMode::VSync);
+-    m_frame.reset();
++    if (auto pendingFrame = std::exchange(m_frame, nullptr)) {
++        std::chrono::microseconds timestamp(event->ust);
++        pendingFrame->presented(timestamp, PresentationMode::VSync);
++    }
+ }
+ 
+ void X11WindowedOutput::handlePresentIdleNotify(xcb_present_idle_notify_event_t *event)
+@@ -448,6 +452,11 @@
+     return true;
+ }
+ 
++void X11WindowedOutput::setEglPresented(bool presented)
++{
++    m_eglPresented = presented;
++}
++
+ bool X11WindowedOutput::present(const QList<OutputLayer *> &layersToUpdate, const std::shared_ptr<OutputFrame> &frame)
+ {
+     auto cursorLayers = Compositor::self()->backend()->compatibleOutputLayers(this) | std::views::filter([](OutputLayer *layer) {
+@@ -464,6 +473,18 @@
+     // we still present the window, even if the primary layer isn't in the list
+     // in order to get presentation feedback
+     if (!m_pendingBuffer) {
++        if (m_eglPresented) {
++            m_eglPresented = false;
++            Q_ASSERT(!m_frame);
++            m_frame = frame;
++            QMetaObject::invokeMethod(this, [this]() {
++                if (auto pendingFrame = std::exchange(m_frame, nullptr)) {
++                    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch());
++                    pendingFrame->presented(now, PresentationMode::VSync);
++                }
++            }, Qt::QueuedConnection);
++            return true;
++        }
+         return false;
+     }
+ 
+diff -ruN a/src/backends/x11/x11_windowed_output.h b/src/backends/x11/x11_windowed_output.h
+--- a/src/backends/x11/x11_windowed_output.h	2026-12-31 14:50:18.121202251 +0530
++++ b/src/backends/x11/x11_windowed_output.h	2026-12-31 14:50:18.121202251 +0530
+@@ -114,6 +114,7 @@
+     void handlePresentIdleNotify(xcb_present_idle_notify_event_t *event);
+ 
+     void setPrimaryBuffer(GraphicsBuffer *buffer);
++    void setEglPresented(bool presented);
+     bool testPresentation(const std::shared_ptr<OutputFrame> &frame) override;
+     bool present(const QList<OutputLayer *> &layersToUpdate, const std::shared_ptr<OutputFrame> &frame) override;
+ 
+@@ -130,6 +131,7 @@
+     xcb_window_t m_window = XCB_WINDOW_NONE;
+     xcb_present_event_t m_presentEvent = XCB_NONE;
+     xcb_pixmap_t m_pendingBuffer = XCB_PIXMAP_NONE;
++    bool m_eglPresented = false;
+     std::unique_ptr<NETWinInfo> m_winInfo;
+     std::unique_ptr<RenderLoop> m_renderLoop;
+     std::unique_ptr<X11WindowedCursor> m_cursor;
+diff -ruN a/src/compositor.cpp b/src/compositor.cpp
+--- a/src/compositor.cpp	2026-12-31 14:50:18.109202251 +0530
++++ b/src/compositor.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -131,9 +131,11 @@
+     QVariantHash gpuInformation;
+     gpuInformation[QStringLiteral("api_type")] = QStringLiteral("OpenGL");
+     gpuInformation[QStringLiteral("name")] = QString::fromUtf8(glPlatform->glRendererString());
+-    if (const auto pciInfo = backend->drmDevice()->pciDeviceInfo()) {
+-        gpuInformation[QStringLiteral("id")] = QString::number(pciInfo->device_id, 16);
+-        gpuInformation[QStringLiteral("vendor_id")] = QString::number(pciInfo->vendor_id, 16);
++    if (DrmDevice *drm = backend->drmDevice()) {
++        if (const auto pciInfo = drm->pciDeviceInfo()) {
++            gpuInformation[QStringLiteral("id")] = QString::number(pciInfo->device_id, 16);
++            gpuInformation[QStringLiteral("vendor_id")] = QString::number(pciInfo->vendor_id, 16);
++        }
+     }
+     if (glPlatform->driverVersion().isValid()) {
+         gpuInformation[QStringLiteral("version")] = glPlatform->driverVersion().toString();
+@@ -265,7 +267,7 @@
+         case NoCompositing:
+             break;
+         case OpenGLCompositing:
+-            QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
++            QQuickWindow::setGraphicsApi(m_backend->drmDevice() ? QSGRendererInterface::OpenGL : QSGRendererInterface::Software);
+             break;
+         case QPainterCompositing:
+             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+diff -ruN a/src/core/renderdevice.cpp b/src/core/renderdevice.cpp
+--- a/src/core/renderdevice.cpp	2026-12-31 14:50:18.109202251 +0530
++++ b/src/core/renderdevice.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -269,7 +269,7 @@
+ 
+ void RenderDevice::createVulkanDevice()
+ {
+-    if (!*m_vulkanInstance) {
++    if (!*m_vulkanInstance || !m_device) {
+         return;
+     }
+     m_vulkanDevice = openVulkanDevice(m_vulkanInstance, m_device.get());
+diff -ruN a/src/opengl/eglbackend.cpp b/src/opengl/eglbackend.cpp
+--- a/src/opengl/eglbackend.cpp	2026-12-31 14:50:18.113202251 +0530
++++ b/src/opengl/eglbackend.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -122,7 +122,10 @@
+         return;
+     }
+     DrmDevice *scanoutDevice = drmDevice();
+-    Q_ASSERT(scanoutDevice);
++    if (!scanoutDevice) {
++        waylandServer()->setRenderBackend(this);
++        return;
++    }
+ 
+     auto filterFormats = [this](std::optional<uint32_t> bpc, bool withExternalOnlyYUV) {
+         FormatModifierMap set;
+diff -ruN a/src/plugins/qpa/window.cpp b/src/plugins/qpa/window.cpp
+--- a/src/plugins/qpa/window.cpp	2026-12-31 14:50:18.113202251 +0530
++++ b/src/plugins/qpa/window.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -47,7 +47,7 @@
+ Swapchain *Window::swapchain(const std::shared_ptr<EglContext> &context, const FormatModifierMap &formats)
+ {
+     const QSize nativeSize = geometry().size() * devicePixelRatio();
+-    const bool software = window()->surfaceType() == QSurface::RasterSurface; // RasterGLSurface is unsupported by us
++    const bool software = window()->surfaceType() == QSurface::RasterSurface || !Compositor::self()->backend()->drmDevice(); // RasterGLSurface is unsupported by us
+     if (!m_swapchain || m_swapchain->size() != nativeSize
+         || !formats.contains(m_swapchain->format())
+         || m_swapchain->modifiers() != formats[m_swapchain->format()]
+diff -ruN a/src/plugins/screencast/screencaststream.cpp b/src/plugins/screencast/screencaststream.cpp
+--- a/src/plugins/screencast/screencaststream.cpp	2026-12-31 14:50:18.113202251 +0530
++++ b/src/plugins/screencast/screencaststream.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -883,7 +883,7 @@
+ std::optional<ScreenCastDmaBufTextureParams> ScreenCastStream::testCreateDmaBuf(const QSize &size, quint32 format, const ModifierList &modifiers)
+ {
+     EglBackend *backend = qobject_cast<EglBackend *>(Compositor::self()->backend());
+-    if (!backend) {
++    if (!backend || !backend->drmDevice()) {
+         return std::nullopt;
+     }
+ 
+diff -ruN a/src/wayland_server.cpp b/src/wayland_server.cpp
+--- a/src/wayland_server.cpp	2026-12-31 14:50:18.113202251 +0530
++++ b/src/wayland_server.cpp	2026-12-31 14:50:18.121202251 +0530
+@@ -863,7 +863,7 @@
+ 
+ void WaylandServer::setRenderBackend(RenderBackend *backend)
+ {
+-    if (backend->drmDevice()->supportsSyncObjTimelines()) {
++    if (backend->drmDevice() && backend->drmDevice()->supportsSyncObjTimelines()) {
+         // ensure the DRM_IOCTL_SYNCOBJ_EVENTFD ioctl is supported
+         const auto linuxVersion = linuxKernelVersion();
+         if (linuxVersion < Version(6, 6)) {

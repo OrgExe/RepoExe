@@ -1,7 +1,5 @@
 import { defineRecipe, elfTest } from '@core/types.ts';
 
-const OPAM_VERSION = '2.6.1';
-const OPAM_SHA256 = 'b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d';
 const PCRE2_VERSION = '10.47';
 const PCRE2_SHA256 = 'c08ae2388ef333e8403e670ad70c0a11f1eed021fd88308d7e02f596fcd9dc16';
 const NEKO_VERSION_TAG = 'v2-4-1';
@@ -126,10 +124,9 @@ tar -xf "\${PCRE2_TAR}" -C "\${HOSTBUILD_DIR}/pcre2-src" --strip-components=1
   cmake --install .
 )
 
-# Install host opam binary and OCaml dependencies directly (bypassing dune < 3.16 pin in haxe.opam)
-curl -fsSL -o "\${HOSTBUILD_DIR}/bin/opam" "https://github.com/ocaml/opam/releases/download/${OPAM_VERSION}/opam-${OPAM_VERSION}-x86_64-linux"
-echo "${OPAM_SHA256}  \${HOSTBUILD_DIR}/bin/opam" | sha256sum -c -
-chmod 755 "\${HOSTBUILD_DIR}/bin/opam"
+# Install host opam binary via shared Termux-style helper (prefers pinned prebuilt binary)
+. "\${REPO_ROOT:-.}/scripts/setup/opam.sh"
+repoexe_setup_opam "\${HOSTBUILD_DIR}/bin"
 
 export OPAMROOT="\${HOSTBUILD_DIR}/opam"
 export PATH="\${HOSTBUILD_DIR}/bin:\${HOSTBUILD_DIR}/host-ocaml/bin:\${PATH}"

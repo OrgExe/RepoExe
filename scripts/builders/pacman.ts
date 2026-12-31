@@ -1150,8 +1150,21 @@ function downloadReleaseAssets(tag: string, patterns: string[], destDir: string)
   for (const pattern of patterns) {
     args.push('--pattern', pattern);
   }
-  const res = spawnSync('gh', args, { encoding: 'utf-8' });
-  return res.status === 0;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = spawnSync('gh', args, { encoding: 'utf-8' });
+    if (res.status === 0) {
+      return true;
+    }
+    const detail = (res.stderr || res.error?.message || `exit ${res.status ?? 'unknown'}`).trim();
+    console.warn(
+      `::warning:: gh release download failed for '${tag}' (attempt ${attempt}/${maxAttempts}): ${detail}`,
+    );
+    if (attempt < maxAttempts) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 1000);
+    }
+  }
+  return false;
 }
 
 /**
@@ -1306,8 +1319,8 @@ export function buildPacmanReposFromDir(
                 mergedPaths.push(fullPath);
               }
             } else {
-              console.warn(
-                `::warning:: Failed to download some missing Pacman archives for '${key}'.`,
+              throw new Error(
+                `Failed to download missing Pacman archive(s) for '${key}': ${missingRemotePkgs.join(', ')}. Refusing to publish an incomplete DB.`,
               );
             }
           }

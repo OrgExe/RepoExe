@@ -2,8 +2,8 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'performous',
-  version: '1.3.1',
-  revision: 4,
+  version: '1.4.0',
+  revision: 0,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
@@ -93,7 +93,7 @@ cmake -S . -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
-  -DPERFORMOUS_VERSION="\${PKG_VERSION:-1.3.1}" \\
+  -DPERFORMOUS_VERSION="\${PKG_VERSION:-1.4.0}" \\
   -DPERFORMOUS_WERROR=OFF \\
   -DENABLE_WEBSERVER=OFF \\
   -DENABLE_WEBCAM=OFF \\
@@ -102,9 +102,11 @@ cmake -S . -B build -G Ninja \\
   -DSDL2_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
   -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so" \\
   -DCMAKE_CXX_FLAGS="-Wno-error -DSDL_MAIN_HANDLED"
-if [ -f build/game/ced-src-src/util/string_util.h ]; then
-  sed -i 's/inline void\\* memrchr(/inline void* ced_memrchr_unused(/' build/game/ced-src-src/util/string_util.h
-fi
+for ced_util in build/_deps/ced-src/util/string_util.h build/game/ced-src-src/util/string_util.h; do
+  if [ -f "\${ced_util}" ]; then
+    sed -i 's/inline void\\* memrchr(/inline void* ced_memrchr_unused(/' "\${ced_util}"
+  fi
+done
 `,
     make: `ninja -C build -j4
 `,

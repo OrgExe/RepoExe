@@ -1,8 +1,7 @@
 diff --git a/game/audio.cc b/game/audio.cc
-index 1bff096..7f80359 100644
 --- a/game/audio.cc
 +++ b/game/audio.cc
-@@ -137,8 +137,8 @@ Music::Music(Game& game, Audio::Files const& files, unsigned int sr, bool previe
+@@ -138,8 +138,8 @@
  	suppressCenterChannel = config["audio/suppress_center_channel"].b();
  }
  
@@ -13,16 +12,25 @@ index 1bff096..7f80359 100644
  
  std::unique_ptr<aubio_tempo_t, void(*)(aubio_tempo_t*)> Audio::aubioTempo =
  					std::unique_ptr<aubio_tempo_t, void(*)(aubio_tempo_t*)>(
-@@ -226,7 +226,7 @@ bool Music::prepare() {
- 				double first_period = 0.0, first_beat = 0.0;
- 				std::vector<double> extra_beats;
- 				Song::Beats& beats = sSongs->getSongs().currentPtr()->beats;
--				if (!sSongs->getSongs().currentPtr()->hasControllers()) {
-+				if (Audio::aubioTempo && !sSongs->getSongs().currentPtr()->hasControllers()) {
- 				while ((readptr + Audio::aubio_hop_size) <= previewSamples->length) {
- 					tempoSamplePtr->data = &previewSamples->data[readptr];
- 					aubio_tempo_do(Audio::aubioTempo.get(),tempoSamplePtr,previewBeats);
-@@ -577,8 +577,10 @@ struct Audio::Impl {
+@@ -221,11 +221,13 @@
+ 					auto previewSamples = audioBuffer.makePreviewBuffer();
+ 					double const previewStart = static_cast<double>(m_pos) / srate / 2.0;  // See seek()
+ 					Song::Beats beats;
+-					{
+-						std::lock_guard<std::recursive_mutex> l(Audio::aubio_mutex);
+-						beats = detectPreviewBeats(*Audio::aubioTempo, *previewSamples, Audio::aubio_hop_size, previewStart);
++					if (Audio::aubioTempo) {
++						{
++							std::lock_guard<std::recursive_mutex> l(Audio::aubio_mutex);
++							beats = detectPreviewBeats(*Audio::aubioTempo, *previewSamples, Audio::aubio_hop_size, previewStart);
++						}
++						songs->previewBeats().set(m_files, std::move(beats));
+ 					}
+-					songs->previewBeats().set(m_files, std::move(beats));
+ 				}
+ 			}
+ 		continue;  // Buffering done
+@@ -577,8 +579,10 @@
  portaudio::Init Audio::init;
  
  Audio::Audio() {

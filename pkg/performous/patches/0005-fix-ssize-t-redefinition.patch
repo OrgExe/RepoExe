@@ -1,0 +1,14 @@
+--- a/game/platform.hh
++++ b/game/platform.hh
+@@ -35,9 +35,11 @@
+ using STAT = struct stat;
+ #endif
+ 
++#if (BOOST_OS_WINDOWS)
+ #ifndef ssize_t
+ using ssize_t = intmax_t;  // ssize_t is a POSIX type, some platforms (e.g.: mingw) don't have it
+ #endif
++#endif
+ 
+ struct Platform {
+ 	Platform();

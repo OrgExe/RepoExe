@@ -2,7 +2,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'bun-canary',
-  version: '1.5.0-canary.20261231.1',
+  version: '1.5.0-canary.20270101.1',
   revision: 0,
   arch: ['aarch64', 'x86_64'],
   heavy_build: true,
@@ -23,7 +23,7 @@ export default defineRecipe({
   homepage: 'https://bun.com',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  source: 'https://github.com/oven-sh/bun.git#eb0b80c9f7029945e9587a05bdaf62cca6cfbf98',
+  source: 'https://github.com/oven-sh/bun.git#2d6f191b6b6a40ca90b883b990938958513160f8',
   build_deps: ['libicu'],
   deps: ['libicu'],
   conflicts: ['bun'],

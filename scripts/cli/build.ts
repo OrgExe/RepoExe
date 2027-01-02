@@ -3157,9 +3157,18 @@ async function main(): Promise<void> {
 
           const env: Record<string, string> = {
             ...(process.env as Record<string, string>),
+            ...(recipe.env || {}),
             PATH: `${wrapperDir}:${process.env.PATH || ''}`,
             TMPDIR: process.env.TMPDIR || tmpdir(),
             TARGET_ARCH: concreteBuildArch,
+            TERMUX_ARCH: concreteBuildArch,
+            TERMUX_PREFIX: prefixDir,
+            TERMUX_HOST_PLATFORM: targetMeta.triple.replace(/\d+$/, ''),
+            TERMUX_PKG_API_LEVEL: recipe.ndk === '23c' ? '21' : '24',
+            TERMUX_PKG_SRCDIR: workDir,
+            TERMUX_PKG_BUILDDIR: workDir,
+            TERMUX_PKG_HOSTBUILD_DIR: hostBuildDir,
+            TERMUX_PKG_MASSAGEDIR: stageDir,
             NDK: ndkRoot,
             NDK_BIN: ndkBin,
             TARGET_TRIPLE: targetMeta.triple,
@@ -3186,8 +3195,13 @@ async function main(): Promise<void> {
             PYTHONHASHSEED: '0',
             PYTHONDONTWRITEBYTECODE: '1',
             XZ_OPT: '-T1',
-            CFLAGS: `${process.env.CFLAGS || ''} ${prefixMap} -Wno-error=date-time`.trim(),
-            CXXFLAGS: `${process.env.CXXFLAGS || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            CFLAGS:
+              `${process.env.CFLAGS || ''} ${recipe.cflags || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            CXXFLAGS:
+              `${process.env.CXXFLAGS || ''} ${recipe.cxxflags || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            ...(recipe.ldflags
+              ? { LDFLAGS: `${process.env.LDFLAGS || ''} ${recipe.ldflags}`.trim() }
+              : {}),
             ...(rustEnv.CARGO_ENCODED_RUSTFLAGS !== undefined
               ? { CARGO_ENCODED_RUSTFLAGS: rustEnv.CARGO_ENCODED_RUSTFLAGS }
               : {}),
@@ -3235,7 +3249,7 @@ async function main(): Promise<void> {
                   delete phaseEnv[key];
                 }
               }
-              const res = spawnSync('sh', ['-c', cmd], {
+              const res = spawnSync('sh', ['-ec', cmd], {
                 stdio: 'inherit',
                 env: phaseEnv,
                 cwd: phaseCwd,

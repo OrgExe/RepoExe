@@ -255,12 +255,22 @@ export function sanitizeElfBinary(elfPath: string, prefix: string = PREFIX): voi
     // 1. Zero out DT_VERNEED / DT_VERSYM
     stripVerneedFromElf(elfPath);
 
-    // 2. Enforce RPATH on every ELF binary (shared libraries and executables)
-    const rpathRes = spawnSync('patchelf', ['--set-rpath', `${prefix}/lib`, elfPath]);
-    if (rpathRes.status !== 0 && rpathRes.stderr?.length) {
-      console.warn(
-        `[ELF Sanitizer] Warning: Failed to set RPATH on ${basename(elfPath)}: ${rpathRes.stderr.toString().trim()}`,
-      );
+    // 2. Ensure RPATH points into $PREFIX without clobbering valid $ORIGIN or private library RPATHs
+    const existingRpathRes = spawnSync('patchelf', ['--print-rpath', elfPath], {
+      encoding: 'utf-8',
+    });
+    const existingRpath =
+      existingRpathRes.status === 0 ? (existingRpathRes.stdout || '').trim() : '';
+    const hasValidRpath =
+      existingRpath.length > 0 &&
+      existingRpath.split(':').every((p) => p.startsWith('$ORIGIN') || p.startsWith(prefix));
+    if (!hasValidRpath) {
+      const rpathRes = spawnSync('patchelf', ['--set-rpath', `${prefix}/lib`, elfPath]);
+      if (rpathRes.status !== 0 && rpathRes.stderr?.length) {
+        console.warn(
+          `[ELF Sanitizer] Warning: Failed to set RPATH on ${basename(elfPath)}: ${rpathRes.stderr.toString().trim()}`,
+        );
+      }
     }
 
     // 3. Set dynamic interpreter only on executables with an INTERP program header

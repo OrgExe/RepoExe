@@ -138,6 +138,32 @@ export function defineRecipe(definition: RecipeDefinition): RecipeDefinition {
   };
 }
 
+/** Optional RepoExe-only sidecar (`pkg/<name>/repoexe.ts`) paired with pure Termux `build.sh`. */
+export interface RepoExeExtras {
+  component?: string;
+  section?: string;
+  priority?: string;
+  interface?: PackageInterface;
+  tags?: string[];
+  formats?: string[];
+  resources?: ResourceConfig;
+  heavy_build?: boolean;
+  host_tools?: boolean;
+  cache?: boolean;
+  update_strategy?: UpdateStrategy | (string & {}) | null;
+  update_config?: UpdateConfig;
+  version_scheme?: VersionScheme;
+  custom_update_cmd?: string | null;
+  mirrors?: string[] | null;
+  uploaders?: string[] | string;
+  test?: string;
+  ndk?: '30' | '23c' | (string & {});
+}
+
+export function defineExtras(extras: RepoExeExtras): RepoExeExtras {
+  return extras;
+}
+
 /** Generates a standard ELF architecture verification test script for a packaged binary. */
 export function elfTest(binary: string, extraCheck = ''): string {
   const extraBlock = extraCheck

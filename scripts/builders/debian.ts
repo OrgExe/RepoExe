@@ -31,6 +31,7 @@ import {
 } from '../core/dependencies.ts';
 import { parseFilenameDebVersion } from '../core/fetcher.ts';
 import { ensureTreeRemovable, splitSubpackages } from '../core/subpkg.ts';
+import { runTermuxMassage } from '../core/termux_massage.ts';
 import type { PackageRecipe } from '../core/types.ts';
 import {
   compareDebianVersions,
@@ -775,7 +776,11 @@ function assembleSingleDeb(
     }
   }
 
-  // Automated shebang and ELF cleaning before measuring Installed-Size
+  // Termux-compatible post-install massage, shebang, and ELF cleaning before measuring Installed-Size
+  runTermuxMassage(stageDir, {
+    packageName: recipe.name,
+    skipElfCleaner: Boolean(recipe.host_tools),
+  });
   sanitizeShebangs(stageDir);
   if (!recipe.host_tools) {
     cleanStageElfs(stageDir);

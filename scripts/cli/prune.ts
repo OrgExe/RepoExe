@@ -17,7 +17,7 @@ import {
   type VersionConstraint,
 } from '../core/dependencies.ts';
 import { parseFilenameDebVersion } from '../core/fetcher.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { hasPackageRecipe, parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import type { PackageRecipe, SubpackageDefinition } from '../core/types.ts';
 import {
@@ -194,7 +194,7 @@ export function isPackageReleaseTag(rel: ReleaseRecord, pkgsDir: string): boolea
   }
   if (
     (tag === 'apt' || tag.startsWith('apt-') || tag === 'pacman' || tag.startsWith('pacman-')) &&
-    !existsSync(join(pkgsDir, tag, 'recipe.ts'))
+    !hasPackageRecipe(join(pkgsDir, tag))
   ) {
     return false;
   }
@@ -205,8 +205,8 @@ export function isPackageReleaseTag(rel: ReleaseRecord, pkgsDir: string): boolea
   if (assets.some((a) => a.name === `${tag}_metadata.json`)) {
     return true;
   }
-  const recipePath = join(pkgsDir, tag, 'recipe.ts');
-  if (existsSync(recipePath)) {
+  const recipePath = resolveRecipeFile(join(pkgsDir, tag));
+  if (recipePath) {
     try {
       const recipe = parseRecipe(recipePath);
       const subNames = getSubpackageNames(recipe);
@@ -289,8 +289,8 @@ export function identifyOrphanedReleases(
       continue;
     }
 
-    const recipePath = join(pkgsDir, tag, 'recipe.ts');
-    if (existsSync(recipePath)) {
+    const recipePath = resolveRecipeFile(join(pkgsDir, tag));
+    if (recipePath) {
       continue;
     }
     // If it does not exist in local checkout, check if it exists on the publication branch (origin/main)
@@ -1275,9 +1275,9 @@ export function pruneReleaseTags(options: PruneOptions = {}): void {
       continue;
     }
 
-    const recipePath = join(pkgsDir, tag, 'recipe.ts');
+    const recipePath = resolveRecipeFile(join(pkgsDir, tag));
 
-    if (existsSync(recipePath)) {
+    if (recipePath) {
       try {
         const recipe = parseRecipe(recipePath);
         const whitelist = getExpectedAssetFilenames(recipe);

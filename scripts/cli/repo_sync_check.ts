@@ -1,9 +1,9 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { formatPacmanVersion, mapArchToPacman } from '../builders/pacman.ts';
 import { normalizeArch } from '../core/dependencies.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import type { PackageRecipe } from '../core/types.ts';
 import { compareDebianVersions, formatDebianVersion } from '../core/version.ts';
 
@@ -407,8 +407,8 @@ export function loadAllRecipes(pkgRoot = resolve('pkg')): PackageRecipe[] {
     if (!entry.isDirectory()) {
       continue;
     }
-    const recipePath = join(pkgRoot, entry.name, 'recipe.ts');
-    if (existsSync(recipePath)) {
+    const recipePath = resolveRecipeFile(join(pkgRoot, entry.name));
+    if (recipePath) {
       recipes.push(parseRecipe(recipePath));
     }
   }

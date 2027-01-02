@@ -47,13 +47,14 @@ import {
   getGitMirrorConfigArgs,
   resolveMirrorUrls,
 } from '../core/mirrors.ts';
-import { computeStateHash, parseRecipe } from '../core/parser.ts';
+import { computeStateHash, parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import {
   copyTreePreservingLinks,
   ensureTreeRemovable,
   getSubpackageNames,
   resolveChildProducerArch,
 } from '../core/subpkg.ts';
+import { runTermuxBuildSh } from '../core/termux_runner.ts';
 import type { PackageRecipe, SubpackageDefinition } from '../core/types.ts';
 import {
   compareDebianVersions,
@@ -3157,9 +3158,18 @@ async function main(): Promise<void> {
 
           const env: Record<string, string> = {
             ...(process.env as Record<string, string>),
+            ...(recipe.env || {}),
             PATH: `${wrapperDir}:${process.env.PATH || ''}`,
             TMPDIR: process.env.TMPDIR || tmpdir(),
             TARGET_ARCH: concreteBuildArch,
+            TERMUX_ARCH: concreteBuildArch,
+            TERMUX_PREFIX: prefixDir,
+            TERMUX_HOST_PLATFORM: targetMeta.triple.replace(/\d+$/, ''),
+            TERMUX_PKG_API_LEVEL: recipe.ndk === '23c' ? '21' : '24',
+            TERMUX_PKG_SRCDIR: workDir,
+            TERMUX_PKG_BUILDDIR: workDir,
+            TERMUX_PKG_HOSTBUILD_DIR: hostBuildDir,
+            TERMUX_PKG_MASSAGEDIR: stageDir,
             NDK: ndkRoot,
             NDK_BIN: ndkBin,
             TARGET_TRIPLE: targetMeta.triple,
@@ -3186,8 +3196,13 @@ async function main(): Promise<void> {
             PYTHONHASHSEED: '0',
             PYTHONDONTWRITEBYTECODE: '1',
             XZ_OPT: '-T1',
-            CFLAGS: `${process.env.CFLAGS || ''} ${prefixMap} -Wno-error=date-time`.trim(),
-            CXXFLAGS: `${process.env.CXXFLAGS || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            CFLAGS:
+              `${process.env.CFLAGS || ''} ${recipe.cflags || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            CXXFLAGS:
+              `${process.env.CXXFLAGS || ''} ${recipe.cxxflags || ''} ${prefixMap} -Wno-error=date-time`.trim(),
+            ...(recipe.ldflags
+              ? { LDFLAGS: `${process.env.LDFLAGS || ''} ${recipe.ldflags}`.trim() }
+              : {}),
             ...(rustEnv.CARGO_ENCODED_RUSTFLAGS !== undefined
               ? { CARGO_ENCODED_RUSTFLAGS: rustEnv.CARGO_ENCODED_RUSTFLAGS }
               : {}),
@@ -3201,47 +3216,61 @@ async function main(): Promise<void> {
             delete env.RUSTFLAGS;
           }
 
-          // 5. Run compile phases inside workDir (host_build runs in HOSTBUILD_DIR with sanitized host env)
-          for (const phase of ['prepare', 'host_build', 'configure', 'make', 'install']) {
-            const cmd = recipe.phases[phase];
-            if (cmd) {
-              if (!quiet) {
-                console.log(`[${recipe.name}] Running ${phase} phase...`);
-              }
-              let phaseEnv = env;
-              let phaseCwd = workDir;
-              if (phase === 'host_build') {
-                mkdirSync(hostBuildDir, { recursive: true });
-                phaseCwd = hostBuildDir;
-                phaseEnv = { ...env };
-                phaseEnv.PATH = `/usr/bin:/bin:/usr/local/bin:${process.env.PATH || ''}`;
-                for (const key of [
-                  'DESTDIR',
-                  'CC',
-                  'CXX',
-                  'CFLAGS',
-                  'CXXFLAGS',
-                  'LDFLAGS',
-                  'CPPFLAGS',
-                  'AR',
-                  'RANLIB',
-                  'STRIP',
-                  'AS',
-                  'ASPP',
-                  'PKG_CONFIG_PATH',
-                  'PKG_CONFIG_LIBDIR',
-                  'PKG_CONFIG_SYSROOT_DIR',
-                ]) {
-                  delete phaseEnv[key];
+          // 5. Run Termux build.sh pipeline or legacy compile phases
+          const recipeFile = resolveRecipeFile(pDir);
+          if (recipeFile && recipeFile.endsWith('build.sh')) {
+            runTermuxBuildSh({
+              pkgDir: pDir,
+              srcDir: workDir,
+              buildDir: join(destdir, 'build'),
+              hostBuildDir,
+              stageDir,
+              prefixDir,
+              env,
+              quiet,
+            });
+          } else {
+            for (const phase of ['prepare', 'host_build', 'configure', 'make', 'install']) {
+              const cmd = recipe.phases[phase];
+              if (cmd) {
+                if (!quiet) {
+                  console.log(`[${recipe.name}] Running ${phase} phase...`);
                 }
-              }
-              const res = spawnSync('sh', ['-c', cmd], {
-                stdio: 'inherit',
-                env: phaseEnv,
-                cwd: phaseCwd,
-              });
-              if (res.status !== 0) {
-                throw new Error(`${phase} phase failed for ${recipe.name}`);
+                let phaseEnv = env;
+                let phaseCwd = workDir;
+                if (phase === 'host_build') {
+                  mkdirSync(hostBuildDir, { recursive: true });
+                  phaseCwd = hostBuildDir;
+                  phaseEnv = { ...env };
+                  phaseEnv.PATH = `/usr/bin:/bin:/usr/local/bin:${process.env.PATH || ''}`;
+                  for (const key of [
+                    'DESTDIR',
+                    'CC',
+                    'CXX',
+                    'CFLAGS',
+                    'CXXFLAGS',
+                    'LDFLAGS',
+                    'CPPFLAGS',
+                    'AR',
+                    'RANLIB',
+                    'STRIP',
+                    'AS',
+                    'ASPP',
+                    'PKG_CONFIG_PATH',
+                    'PKG_CONFIG_LIBDIR',
+                    'PKG_CONFIG_SYSROOT_DIR',
+                  ]) {
+                    delete phaseEnv[key];
+                  }
+                }
+                const res = spawnSync('sh', ['-ec', cmd], {
+                  stdio: 'inherit',
+                  env: phaseEnv,
+                  cwd: phaseCwd,
+                });
+                if (res.status !== 0) {
+                  throw new Error(`${phase} phase failed for ${recipe.name}`);
+                }
               }
             }
           }

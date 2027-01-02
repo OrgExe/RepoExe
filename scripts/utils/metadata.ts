@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { extractDebArch } from '../builders/debian.ts';
 import { formatPacmanVersion } from '../builders/pacman.ts';
 import { getExpectedAssetFilenames } from '../cli/prune.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import { formatDebianFilenameVersion } from '../core/version.ts';
 
 export interface ReleaseAssetInfo {
@@ -70,8 +70,8 @@ export function generatePackagesJson(
       .sort();
 
     for (const pName of entries) {
-      const recipeFile = join(pkgsPath, pName, 'recipe.ts');
-      if (existsSync(recipeFile)) {
+      const recipeFile = resolveRecipeFile(join(pkgsPath, pName));
+      if (recipeFile) {
         try {
           const recipe = parseRecipe(recipeFile);
           const formats = recipe.formats || ['apt'];

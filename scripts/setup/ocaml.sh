@@ -1,6 +1,6 @@
 #!/bin/sh
 # Termux-style reusable OCaml + cross-OCaml setup helper for RepoExe recipes.
-# Automatically reads OCAML_VERSION and OCAML_SHA256 from pkg/ocaml/recipe.ts
+# Automatically reads OCAML_VERSION and OCAML_SHA256 from pkg/ocaml/build.sh
 # (unless already set via environment) so version bumps propagate with no edits.
 #
 # Narrow caching:
@@ -18,9 +18,9 @@
 repoexe_resolve_ocaml_meta() {
   _repo_root="${REPO_ROOT:-$(pwd)}"
   if [ -z "${OCAML_VERSION:-}" ] || [ -z "${OCAML_SHA256:-}" ]; then
-    _meta="$(bun -e "import r from '${_repo_root}/pkg/ocaml/recipe.ts'; console.log(r.version + ' ' + r.sha256);")"
-    _ver="${_meta%% *}"
-    _sha="${_meta#* }"
+    _build_sh="${_repo_root}/pkg/ocaml/build.sh"
+    _ver="$(sed -n 's/^[[:space:]]*TERMUX_PKG_VERSION="\?\([^"]*\)"\?.*/\1/p' "${_build_sh}" | head -n1)"
+    _sha="$(sed -n 's/^[[:space:]]*TERMUX_PKG_SHA256="\?\([^"]*\)"\?.*/\1/p' "${_build_sh}" | head -n1)"
     OCAML_VERSION="${OCAML_VERSION:-${_ver}}"
     OCAML_SHA256="${OCAML_SHA256:-${_sha}}"
     export OCAML_VERSION OCAML_SHA256

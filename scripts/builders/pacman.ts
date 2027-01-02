@@ -20,7 +20,7 @@ import {
   parseDependencyList,
   type VersionOperator,
 } from '../core/dependencies.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import {
   createGhReleaseApiClient,
   publishReleaseAssetsAtomic,
@@ -1218,8 +1218,8 @@ export function buildPacmanReposFromDir(
       const entry = inspectPacmanArchive(pkgPath);
       const pkgName = entry.info.pkgname;
       let component = 'main';
-      const recipePath = join(pkgsDir, pkgName, 'recipe.ts');
-      if (existsSync(recipePath)) {
+      const recipePath = resolveRecipeFile(join(pkgsDir, pkgName));
+      if (recipePath) {
         try {
           const recipe = parseRecipe(recipePath);
           if (recipe.component) {

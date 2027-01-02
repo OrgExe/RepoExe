@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -9,7 +9,7 @@ import {
   parseDependencyList,
   type VersionConstraint,
 } from '../core/dependencies.ts';
-import { parseRecipe, RecipeCollisionError } from '../core/parser.ts';
+import { parseRecipe, RecipeCollisionError, resolveRecipeFile } from '../core/parser.ts';
 import { resolveChildProducerArch } from '../core/subpkg.ts';
 import type { PackageRecipe, SubpackageDefinition } from '../core/types.ts';
 import { formatDebianVersion, satisfiesVersionConstraint } from '../core/version.ts';
@@ -168,10 +168,15 @@ export class DependencyGraph {
     if (!existsSync(this.packagesDir)) {
       return;
     }
-    const glob = new Bun.Glob('*/recipe.ts');
-    for (const file of glob.scanSync({ cwd: this.packagesDir })) {
-      const full = join(this.packagesDir, file);
-      const pkgName = file.split('/')[0];
+    for (const entry of readdirSync(this.packagesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      const pkgName = entry.name;
+      const full = resolveRecipeFile(join(this.packagesDir, pkgName));
+      if (!full) {
+        continue;
+      }
       try {
         const r = parseRecipe(full);
         this.registerRecipe(r);

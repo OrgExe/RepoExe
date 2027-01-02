@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import type { PackageRecipe, VersionScheme } from '../core/types.ts';
 import { compareSemver, compareVersions } from '../core/version.ts';
 
@@ -575,8 +575,8 @@ async function main(): Promise<void> {
 
   const recipes: PackageRecipe[] = [];
   for (const name of entries) {
-    const rFile = join(pkgsDir, name, 'recipe.ts');
-    if (existsSync(rFile)) {
+    const rFile = resolveRecipeFile(join(pkgsDir, name));
+    if (rFile) {
       try {
         const recipe = parseRecipe(rFile);
         if (recipe.auto_update) {

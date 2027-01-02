@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { CANONICAL_ARCHES, normalizeArch, parseDependencyList } from './dependencies.ts';
+import { loadTermuxBuildSh } from './termux_sh_loader.ts';
 import type {
   PackageRecipe,
   RecipeDefinition,
@@ -168,13 +169,39 @@ export function computeStateHash(recipe: PackageRecipe, pkgDir?: string): string
   return hasher.digest('hex').slice(0, 16);
 }
 
+export function resolveRecipeFile(pkgDir: string): string | null {
+  const buildSh = join(pkgDir, 'build.sh');
+  if (existsSync(buildSh)) {
+    return buildSh;
+  }
+  const recipeTs = join(pkgDir, 'recipe.ts');
+  if (existsSync(recipeTs)) {
+    return recipeTs;
+  }
+  return null;
+}
+
+export function hasPackageRecipe(pkgDir: string): boolean {
+  return resolveRecipeFile(pkgDir) !== null;
+}
+
 export function parseRecipe(recipePath: string): PackageRecipe {
   let p = resolve(recipePath);
   if (existsSync(p) && statSync(p).isDirectory()) {
+    if (existsSync(join(p, 'build.sh'))) {
+      return loadTermuxBuildSh(p);
+    }
     p = join(p, 'recipe.ts');
+  } else if (p.endsWith('build.sh') && existsSync(p)) {
+    return loadTermuxBuildSh(dirname(p));
   } else if (!p.endsWith('.ts')) {
+    if (existsSync(join(p, 'build.sh'))) {
+      return loadTermuxBuildSh(p);
+    }
     if (existsSync(join(p, 'recipe.ts'))) {
       p = join(p, 'recipe.ts');
+    } else if (existsSync(join(dirname(p), 'build.sh'))) {
+      return loadTermuxBuildSh(dirname(p));
     } else if (existsSync(join(dirname(p), 'recipe.ts'))) {
       p = join(dirname(p), 'recipe.ts');
     }

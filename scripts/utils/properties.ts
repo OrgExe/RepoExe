@@ -1,4 +1,4 @@
-import { REPOEXE_VERSION } from '../../pkg/repoexe/recipe.ts';
+import { REPOEXE_VERSION } from '../../pkg/repoexe/repoexe.ts';
 import { normalizeArch } from '../core/dependencies.ts';
 
 export { REPOEXE_VERSION };

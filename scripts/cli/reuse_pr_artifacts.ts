@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { computeStateHash, parseRecipe } from '../core/parser.ts';
+import { computeStateHash, parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 
 export interface MatrixShard {
   name: string;
@@ -322,7 +322,11 @@ function buildExpectedMetaForShard(shard: MatrixShard, pkgsDir: string): Expecte
   const expected: ExpectedPackageMeta[] = [];
   for (const pkgName of pkgs) {
     const pkgDir = join(pkgsDir, pkgName);
-    const recipe = parseRecipe(join(pkgDir, 'recipe.ts'));
+    const recipePath = resolveRecipeFile(pkgDir);
+    if (!recipePath) {
+      continue;
+    }
+    const recipe = parseRecipe(recipePath);
     const isPkgAll =
       shard.is_indep ||
       recipe.arch === 'all' ||

@@ -158,6 +158,7 @@ export interface RepoExeExtras {
   uploaders?: string[] | string;
   test?: string;
   ndk?: '30' | '23c' | (string & {});
+  maintainer_scripts?: Record<string, string>;
 }
 
 export function defineExtras(extras: RepoExeExtras): RepoExeExtras {

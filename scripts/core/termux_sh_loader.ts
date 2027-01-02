@@ -385,6 +385,7 @@ export function loadTermuxBuildSh(
     breaks: splitTermuxDeps(vars.TERMUX_PKG_BREAKS),
     enhances: splitTermuxDeps(vars.TERMUX_PKG_ENHANCES),
     subpackages: Object.keys(subpkgMap).length > 0 ? subpkgMap : undefined,
+    maintainer_scripts: extras.maintainer_scripts,
     resources: extras.resources || {},
     heavy_build: Boolean(extras.heavy_build ?? false),
     host_tools: Boolean(extras.host_tools ?? false),

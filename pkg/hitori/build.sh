@@ -1,0 +1,47 @@
+TERMUX_PKG_HOMEPAGE="https://wiki.gnome.org/Apps/Hitori"
+TERMUX_PKG_DESCRIPTION="GNOME Hitori logic puzzle game"
+TERMUX_PKG_LICENSE="GPL-3.0-or-later"
+TERMUX_PKG_MAINTAINER="@SjnExe"
+TERMUX_PKG_VERSION="44.0"
+TERMUX_PKG_REVISION=2
+TERMUX_PKG_SRCURL="git+https://gitlab.gnome.org/GNOME/hitori.git"
+TERMUX_PKG_GIT_BRANCH="44.0"
+TERMUX_PKG_DEPENDS="gtk3"
+TERMUX_PKG_BUILD_DEPENDS="desktop-file-utils, shared-mime-info"
+TERMUX_PKG_AUTO_UPDATE=true
+TERMUX_PKG_BUILD_IN_SRC=true
+
+termux_step_configure() {
+	export SCCACHE_DISABLE=1
+	sed -i "s/if not cc.has_function('atexit')/if false/" src/meson.build
+	mkdir -p "${TERMUX_PREFIX}/bin"
+	mkdir -p "${TERMUX_PREFIX}/host-bin"
+	if command -v glib-compile-resources >/dev/null 2>&1; then
+	  ln -sf "$(command -v glib-compile-resources)" "${TERMUX_PREFIX}/host-bin/glib-compile-resources"
+	  ln -sf "$(command -v glib-compile-resources)" "${TERMUX_PREFIX}/bin/glib-compile-resources"
+	fi
+	export PATH="${TERMUX_PREFIX}/host-bin:${PATH}"
+	export CFLAGS="-Wno-error ${CFLAGS:-}"
+	CROSS_FILE="/tmp/meson-cross.ini"
+	if [ -n "${TMPDIR}" ] && [ -f "${TMPDIR}/meson-cross.ini" ]; then
+	  CROSS_FILE="${TMPDIR}/meson-cross.ini"
+	fi
+	meson setup build \
+	  --cross-file "${CROSS_FILE}" \
+	  --prefix="${TERMUX_PREFIX}" \
+	  --libdir="${TERMUX_PREFIX}/lib" \
+	  -Dwarning_level=0
+}
+
+termux_step_make() {
+	ninja -C build -j4
+}
+
+termux_step_make_install() {
+	DESTDIR="${TERMUX_PKG_MASSAGEDIR}" ninja -C build install
+	rm -rf "${TERMUX_PREFIX}/host-bin"
+	rm -f "${TERMUX_PREFIX}/bin/glib-compile-resources" "${TERMUX_PKG_MASSAGEDIR}${TERMUX_PREFIX}/bin/glib-compile-resources"
+	if command -v termux-elf-cleaner >/dev/null 2>&1; then
+	  termux-elf-cleaner "${TERMUX_PKG_MASSAGEDIR}${TERMUX_PREFIX}/bin/hitori" 2>/dev/null || true
+	fi
+}

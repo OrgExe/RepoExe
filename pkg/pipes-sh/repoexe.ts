@@ -1,0 +1,20 @@
+import { defineExtras } from '@core/types.ts';
+
+export default defineExtras({
+  section: 'games',
+  interface: 'tui',
+  tags: ['game::toys', 'interface::text-mode', 'implemented-in::sh', 'role::program'],
+  update_strategy: 'git_tag',
+  test: `BIN_PATH=""
+if [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/pipes.sh" ]; then
+  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/pipes.sh"
+elif [ -x "\${PREFIX}/bin/pipes.sh" ]; then
+  BIN_PATH="\${PREFIX}/bin/pipes.sh"
+fi
+if [ -z "$BIN_PATH" ]; then
+  echo "Error: pipes.sh executable not found" >&2
+  exit 1
+fi
+"$BIN_PATH" -v >/dev/null
+`,
+});

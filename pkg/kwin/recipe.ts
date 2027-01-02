@@ -3,14 +3,13 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'kwin',
   version: '6.7.6',
-  revision: 3,
+  revision: 4,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
   section: 'x11',
   interface: 'gui',
   arches: ['aarch64', 'x86_64'],
-  heavy_build: true,
   tags: ['interface::x11', 'uitoolkit::qt', 'role::program', 'x11::window-manager'],
   description:
     'Easy to use, but flexible, Wayland compositor for KDE Plasma\n KWin is the Wayland compositor and window manager for KDE Plasma, required as a prerequisite for Plasma Mobile.',

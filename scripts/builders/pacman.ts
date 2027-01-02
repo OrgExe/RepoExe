@@ -1141,6 +1141,25 @@ function loadRemotePacmanReleaseAssets(): Map<string, Set<string>> {
   return result;
 }
 
+function fetchLivePacmanReleaseAssets(tag: string): Set<string> | null {
+  const res = spawnSync(
+    'gh',
+    ['release', 'view', tag, '--json', 'assets', '--jq', '.assets[].name'],
+    { encoding: 'utf-8' },
+  );
+  if (res.status !== 0) {
+    return null;
+  }
+  const names = new Set<string>();
+  for (const line of (res.stdout || '').split('\n')) {
+    const name = line.trim();
+    if (name) {
+      names.add(name);
+    }
+  }
+  return names;
+}
+
 function downloadReleaseAssets(tag: string, patterns: string[], destDir: string): boolean {
   if (patterns.length === 0) {
     return true;
@@ -1257,7 +1276,7 @@ export function buildPacmanReposFromDir(
         if (remoteAssets) {
           const dbName = `pacman-${bucket.component}.db`;
           const filesName = `pacman-${bucket.component}.files`;
-          const remotePkgNames = Array.from(remoteAssets).filter((n) => n.endsWith('.pkg.tar.zst'));
+          let remotePkgNames = Array.from(remoteAssets).filter((n) => n.endsWith('.pkg.tar.zst'));
           const newBasenames = new Set(bucket.paths.map((p) => basename(p)));
           const syncTmp = mkdtempSync(join(tmpdir(), 'repoexe-pacman-sync-'));
           tempDirs.push(syncTmp);
@@ -1283,9 +1302,27 @@ export function buildPacmanReposFromDir(
           const existingDbFiles = existingDbPath
             ? readAlpmDbFilenames(existingDbPath)
             : new Set<string>();
-          const missingRemotePkgs = remotePkgNames.filter(
+          let missingRemotePkgs = remotePkgNames.filter(
             (n) => !existingDbFiles.has(n) && !newBasenames.has(n),
           );
+
+          if (missingRemotePkgs.length > 0) {
+            // Re-check live release assets because RELEASES_SNAPSHOT_PATH may be stale if
+            // a concurrent main run just pruned or superseded an archive on this tag.
+            const liveAssets = fetchLivePacmanReleaseAssets(key);
+            if (liveAssets) {
+              remotePkgNames = Array.from(liveAssets).filter((n) => n.endsWith('.pkg.tar.zst'));
+              const refreshedMissing = remotePkgNames.filter(
+                (n) => !existingDbFiles.has(n) && !newBasenames.has(n),
+              );
+              if (refreshedMissing.length !== missingRemotePkgs.length) {
+                console.log(
+                  `[pacman] Refreshed live assets for '${key}': ${missingRemotePkgs.length} -> ${refreshedMissing.length} missing archive(s).`,
+                );
+              }
+              missingRemotePkgs = refreshedMissing;
+            }
+          }
 
           if (bucket.paths.length === 0 && missingRemotePkgs.length === 0) {
             continue;

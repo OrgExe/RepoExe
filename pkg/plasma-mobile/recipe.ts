@@ -3,14 +3,13 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'plasma-mobile',
   version: '6.7.5',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
   section: 'x11',
   interface: 'gui',
   arches: ['aarch64', 'x86_64'],
-  heavy_build: true,
   tags: ['interface::x11', 'uitoolkit::qt', 'role::program'],
   description:
     'Plasma Mobile shell for Wayland\n KDE Plasma user interface tailored for mobile devices and touchscreens, built on top of KWin Wayland.',

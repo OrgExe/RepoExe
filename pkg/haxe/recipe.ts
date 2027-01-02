@@ -8,11 +8,13 @@ const HAXELIB_COMMIT = '4000137b822989eacb1e1c370470ee1c9ecdf4b8';
 const HAXELIB_SHA256 = 'd89c3f551d4808b7a57e5615b312aed23cad4e06fe572cdbae0ec89c9f0b9601';
 const HX3COMPAT_COMMIT = 'f1f18201e5c0479cb5adf5f6028788b37f37b730';
 const HX3COMPAT_SHA256 = 'd100de5f606c18530371eed83abacc1c208266db25cfe2fac3877430353a6f2e';
+const HOST_HAXE_VERSION = '4.3.7';
 const HOST_HAXE_SHA256 = 'a156b3d039daa572f1f9329870ee753e3c39b7514fe8c818069323579659acca';
 
 export default defineRecipe({
   name: 'haxe',
   version: '4.3.7',
+  revision: 1,
   arch: ['aarch64', 'x86_64'],
   section: 'devel',
   interface: 'cli',
@@ -143,9 +145,10 @@ export PATH="\${HOSTBUILD_DIR}/bin:\${HOSTBUILD_DIR}/host-ocaml/bin:\${PATH}"
 )
 
 # Download prebuilt host haxe binary (used only to compile haxelib client.hxml to bytecode run.n)
-HOST_HAXE_TAR="\${TMPDIR:-/tmp}/haxe-4.3.7-linux64.tar.gz"
+# Kept pinned independently of package version so auto-update does not break the checksum.
+HOST_HAXE_TAR="\${TMPDIR:-/tmp}/haxe-${HOST_HAXE_VERSION}-linux64.tar.gz"
 if [ ! -f "\${HOST_HAXE_TAR}" ]; then
-  curl -fsSL -o "\${HOST_HAXE_TAR}" "https://github.com/HaxeFoundation/haxe/releases/download/4.3.7/haxe-4.3.7-linux64.tar.gz"
+  curl -fsSL -o "\${HOST_HAXE_TAR}" "https://github.com/HaxeFoundation/haxe/releases/download/${HOST_HAXE_VERSION}/haxe-${HOST_HAXE_VERSION}-linux64.tar.gz"
 fi
 echo "${HOST_HAXE_SHA256}  \${HOST_HAXE_TAR}" | sha256sum -c -
 mkdir -p "\${HOSTBUILD_DIR}/host-haxe"
@@ -163,7 +166,7 @@ export PATH="\${HOSTBUILD_DIR}/bin:\${HOSTBUILD_DIR}/host-ocaml/bin:\${PATH}"
   unset DESTDIR CC CXX CFLAGS CXXFLAGS LDFLAGS CPPFLAGS AR RANLIB STRIP PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
   eval "$(opam env)"
   dune build --workspace dune-workspace.dev src-prebuild/prebuild.exe
-  _build/default/src-prebuild/prebuild.exe version 0 release 4.3.7 > src/compiler/version.ml
+  _build/default/src-prebuild/prebuild.exe version 0 release "\${PKG_VERSION:-4.3.7}" > src/compiler/version.ml
 )
 
 # 2. Cross-compile haxe OCaml library deps for Android target using dune -x android

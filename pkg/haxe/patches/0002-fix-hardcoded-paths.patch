@@ -37,8 +37,8 @@
  					"/etc/pki/tls/cacert.pem", // OpenELEC
  					"/etc/ssl/certs", // SLES10/SLES11
 -					"/system/etc/security/cacerts" // Android
-+					"/system/etc/security/cacerts", // Android
-+					"@TERMUX_PREFIX@/etc/tls/cert.pem" // Termux
++					"@TERMUX_PREFIX@/etc/tls/cert.pem", // Termux
++					"/system/etc/security/cacerts" // Android
  				];
  			case "BSD":
  				[
@@ -47,7 +47,7 @@
  				];
  			case "Android":
 -				["/system/etc/security/cacerts"];
-+				["/system/etc/security/cacerts", "@TERMUX_PREFIX@/etc/tls/cert.pem"];
++				["@TERMUX_PREFIX@/etc/tls/cert.pem", "/system/etc/security/cacerts"];
  			default:
  				[];
  		}

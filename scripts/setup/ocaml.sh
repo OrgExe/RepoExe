@@ -169,7 +169,20 @@ repoexe_setup_ocaml() {
     rm -rf "${_hb_dir}/cross-bin" "${_hb_dir}/cross-lib"
     cp -a "${_cross_cache}/cross-bin" "${_hb_dir}/cross-bin"
     cp -a "${_cross_cache}/cross-lib" "${_hb_dir}/cross-lib"
-    repoexe_write_ocaml_wrappers "${_hb_dir}" "${_cc_wrapper}"
+    _tmp_cc="$(mktemp "${_cross_cache}/ocaml-cc.XXXXXX")" || return 1
+    cat >"${_tmp_cc}" <<EOF
+#!/bin/sh
+exec "${CC_BIN}" -I"${PREFIX}/include" "\$@"
+EOF
+    chmod 755 "${_tmp_cc}" || {
+      rm -f "${_tmp_cc}"
+      return 1
+    }
+    mv -f "${_tmp_cc}" "${_cross_cache}/ocaml-cc" || {
+      rm -f "${_tmp_cc}"
+      return 1
+    }
+    repoexe_write_ocaml_wrappers "${_hb_dir}" "${_hb_dir}/cross-bin/ocaml-cc"
     return 0
   fi
 

@@ -32,6 +32,7 @@ import {
   type VersionConstraint,
 } from './dependencies.ts';
 import { getTermuxMirrorBaseUrls, resolveMirrorUrls } from './mirrors.ts';
+import { hasPackageRecipe } from './parser.ts';
 import { ensureTreeRemovable, getSubpackageNames } from './subpkg.ts';
 import type { PackageRecipe } from './types.ts';
 import {
@@ -3122,9 +3123,9 @@ export async function fetchSingleDep(
 
   const isMappedSubpkg = Boolean(
     subpackageMap?.[pkgName] ||
-    (pkgName.endsWith('-dev') && existsSync(join('pkg', pkgName.slice(0, -4), 'recipe.ts'))) ||
+    (pkgName.endsWith('-dev') && hasPackageRecipe(join('pkg', pkgName.slice(0, -4)))) ||
     ((pkgName.endsWith('-static') || pkgName.endsWith('-doc') || pkgName.endsWith('-man')) &&
-      existsSync(join('pkg', pkgName.replace(/-(static|doc|man)$/, ''), 'recipe.ts'))),
+      hasPackageRecipe(join('pkg', pkgName.replace(/-(static|doc|man)$/, '')))),
   );
 
   const hasActiveVersionPredicate = allConstraints.some((c) => Boolean(c.operator && c.version));
@@ -3396,13 +3397,13 @@ export async function fetchSingleDep(
     const releaseOwner =
       subpackageMap && subpackageMap[pkgName]
         ? subpackageMap[pkgName]
-        : pkgName.endsWith('-dev') && existsSync(join('pkg', pkgName.slice(0, -4), 'recipe.ts'))
+        : pkgName.endsWith('-dev') && hasPackageRecipe(join('pkg', pkgName.slice(0, -4)))
           ? pkgName.slice(0, -4)
           : pkgName;
     const shouldQueryRepoRelease =
       subpackageMap === undefined ||
       Boolean(subpackageMap[pkgName]) ||
-      existsSync(join('pkg', releaseOwner, 'recipe.ts'));
+      hasPackageRecipe(join('pkg', releaseOwner));
     const cacheKey = `${repoSlug}/${releaseOwner}`;
     let relData: ReleaseTagData | null = null;
     if (shouldQueryRepoRelease) {

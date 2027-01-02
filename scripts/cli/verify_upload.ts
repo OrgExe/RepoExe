@@ -9,7 +9,7 @@ import {
   type PrecomputedAptEntry,
 } from '../builders/debian.ts';
 import { normalizeArch, parseSingleToken, type VersionOperator } from '../core/dependencies.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import {
   compareDebianVersions,
@@ -207,8 +207,8 @@ export function collectChangedRecipeTargets(
 
   const targets: RecipeVersionTarget[] = [];
   for (const dirName of Array.from(pkgDirs).sort()) {
-    const recipePath = join(repoRoot, 'pkg', dirName, 'recipe.ts');
-    if (!existsSync(recipePath)) {
+    const recipePath = resolveRecipeFile(join(repoRoot, 'pkg', dirName));
+    if (!recipePath) {
       continue;
     }
     const recipe = parseRecipe(recipePath);

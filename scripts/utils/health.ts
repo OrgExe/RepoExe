@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { resolveMirrorUrls } from '../core/mirrors.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
+import { findForbiddenRepoExeVars } from '../core/termux_sh_loader.ts';
 
 export interface HealthReport {
   total_packages: number;
@@ -29,11 +30,27 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
 
   for (const pkgName of entries) {
     const pkgDir = join(packagesDir, pkgName);
-    const recipeFile = join(pkgDir, 'recipe.ts');
+    const recipeFile = resolveRecipeFile(pkgDir);
 
-    if (existsSync(recipeFile)) {
+    if (recipeFile) {
       totalPackages++;
       try {
+        const isBuildSh = recipeFile.endsWith('build.sh');
+        if (isBuildSh) {
+          const content = readFileSync(recipeFile, 'utf-8');
+          const forbidden = findForbiddenRepoExeVars(content);
+          if (forbidden.length > 0) {
+            throw new Error(
+              `Forbidden RepoExe variable(s) in pure Termux build.sh: ${forbidden.join(', ')}. Move them to repoexe.ts.`,
+            );
+          }
+          const syn = spawnSync('bash', ['-n', recipeFile], { encoding: 'utf-8' });
+          if (syn.status !== 0) {
+            throw new Error(
+              `Shell syntax error in build.sh: ${syn.stderr?.trim() || 'Unknown error'}`,
+            );
+          }
+        }
         const recipe = parseRecipe(recipeFile);
 
         // Validate phase names and shell syntax across all defined phase blocks

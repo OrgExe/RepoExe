@@ -10,7 +10,7 @@ import {
   parseDependencyList,
 } from '../core/dependencies.ts';
 import { checkExistingReleaseHash, type ReleaseTagData } from '../core/fetcher.ts';
-import { computeStateHash, parseRecipe } from '../core/parser.ts';
+import { computeStateHash, parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import type { PackageRecipe } from '../core/types.ts';
 import { formatDebianFilenameVersion } from '../core/version.ts';
@@ -222,8 +222,8 @@ export async function buildMatrixLayer(
   // Register any on-disk recipes present in pkgsList into dag so they receive dependency ordering
   for (const p of pkgsList) {
     if (!dag.recipes[p]) {
-      const recipePath = join(pkgsDir, p, 'recipe.ts');
-      if (existsSync(recipePath)) {
+      const recipePath = resolveRecipeFile(join(pkgsDir, p));
+      if (recipePath) {
         try {
           const r = parseRecipe(recipePath);
           dag.registerRecipe(r);
@@ -271,13 +271,13 @@ export async function buildMatrixLayer(
 
   const processPackage = async (pkgIdx: number): Promise<void> => {
     const p = pkgsList[pkgIdx];
-    const recipePath = join(pkgsDir, p, 'recipe.ts');
-    if (!dag.recipes[p] && !existsSync(recipePath)) {
+    const recipePath = resolveRecipeFile(join(pkgsDir, p));
+    if (!dag.recipes[p] && !recipePath) {
       return;
     }
 
     try {
-      const r = dag.recipes[p] || parseRecipe(recipePath);
+      const r = dag.recipes[p] || parseRecipe(recipePath!);
       const isArchAll =
         r.arch === 'all' ||
         (Array.isArray(r.arches) && r.arches.length === 1 && r.arches[0] === 'all');
@@ -297,8 +297,8 @@ export async function buildMatrixLayer(
       const buildDepClauses = parseDependencyList(r.build_deps || []);
       const cleanBuildDeps = extractAllPackageNames(buildDepClauses);
       for (const depName of cleanBuildDeps) {
-        const depRecipePath = join(pkgsDir, depName, 'recipe.ts');
-        if (existsSync(depRecipePath)) {
+        const depRecipePath = resolveRecipeFile(join(pkgsDir, depName));
+        if (depRecipePath) {
           const dr = dag.recipes[depName] || parseRecipe(depRecipePath);
           maxZram = Math.max(maxZram, Number(dr.resources.zram ?? 0));
           maxSwap = Math.max(maxSwap, Number(dr.resources.swap ?? 16));

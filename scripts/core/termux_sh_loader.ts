@@ -370,7 +370,12 @@ export function loadTermuxBuildSh(
     mirrors: extras.mirrors || [],
     sha256: sha256 && sha256 !== 'SKIP_CHECKSUM' ? sha256 : null,
     formats: extras.formats || ['apt'],
-    build_deps: splitTermuxDeps(vars.TERMUX_PKG_BUILD_DEPENDS),
+    build_deps: Array.from(
+      new Set([
+        ...splitTermuxDeps(vars.TERMUX_PKG_DEPENDS),
+        ...splitTermuxDeps(vars.TERMUX_PKG_BUILD_DEPENDS),
+      ]),
+    ),
     deps: splitTermuxDeps(vars.TERMUX_PKG_DEPENDS),
     recommends: splitTermuxDeps(vars.TERMUX_PKG_RECOMMENDS),
     suggests: splitTermuxDeps(vars.TERMUX_PKG_SUGGESTS),
@@ -396,7 +401,7 @@ export function loadTermuxBuildSh(
     vars,
     env: {},
     toolchains: {},
-    state_hash: stateHash,
+    state_hash: stateHash.slice(0, 16),
     ndk: extras.ndk,
   };
 }

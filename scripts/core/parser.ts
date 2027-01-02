@@ -169,6 +169,22 @@ export function computeStateHash(recipe: PackageRecipe, pkgDir?: string): string
   return hasher.digest('hex').slice(0, 16);
 }
 
+export function resolveRecipeFile(pkgDir: string): string | null {
+  const buildSh = join(pkgDir, 'build.sh');
+  if (existsSync(buildSh)) {
+    return buildSh;
+  }
+  const recipeTs = join(pkgDir, 'recipe.ts');
+  if (existsSync(recipeTs)) {
+    return recipeTs;
+  }
+  return null;
+}
+
+export function hasPackageRecipe(pkgDir: string): boolean {
+  return resolveRecipeFile(pkgDir) !== null;
+}
+
 export function parseRecipe(recipePath: string): PackageRecipe {
   let p = resolve(recipePath);
   if (existsSync(p) && statSync(p).isDirectory()) {

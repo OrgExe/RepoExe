@@ -39,7 +39,7 @@ import {
   parseDebControlTextRelations,
   parseFilenameDebVersion,
 } from '../core/fetcher.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import {
   createGhReleaseApiClient,
   publishReleaseAssetsAtomic,
@@ -1290,10 +1290,10 @@ export async function fetchExistingReleaseAssetsToArtifacts(
       continue;
     }
     const pkg = tag;
-    const recipePath = join(pkgsDir, pkg, 'recipe.ts');
+    const recipePath = resolveRecipeFile(join(pkgsDir, pkg));
 
     // Skip packages that no longer exist in the repository
-    if (!existsSync(recipePath)) {
+    if (!recipePath) {
       continue;
     }
 

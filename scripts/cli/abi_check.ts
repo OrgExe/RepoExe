@@ -9,7 +9,7 @@ import {
   parseDependencyList,
 } from '../core/dependencies.ts';
 import { loadTermuxIndex } from '../core/fetcher.ts';
-import { parseRecipe } from '../core/parser.ts';
+import { parseRecipe, resolveRecipeFile } from '../core/parser.ts';
 import type { PackageRecipe } from '../core/types.ts';
 import { compareDebianVersions } from '../core/version.ts';
 
@@ -256,8 +256,8 @@ export async function runAbiCheck(jsonOutput: boolean = false): Promise<AbiRevbu
   const recipes: PackageRecipe[] = [];
   const internalPkgNames = new Set<string>();
   for (const dir of readdirSync(pkgRoot).sort()) {
-    const recipePath = join(pkgRoot, dir, 'recipe.ts');
-    if (!existsSync(recipePath)) {
+    const recipePath = resolveRecipeFile(join(pkgRoot, dir));
+    if (!recipePath) {
       continue;
     }
     try {

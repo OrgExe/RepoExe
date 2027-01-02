@@ -75,7 +75,7 @@ TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true
     expect(recipe.homepage).toBe('https://example.org/demo');
     expect(recipe.arches).toEqual(['aarch64', 'arm', 'x86_64']);
     expect(recipe.deps).toEqual(['libc++', 'zlib (>= 1.2)']);
-    expect(recipe.build_deps).toEqual(['cmake']);
+    expect(recipe.build_deps).toEqual(['libc++', 'zlib (>= 1.2)', 'cmake']);
     expect(recipe.auto_update).toBe(true);
     expect(recipe.component).toBe('gui');
     expect(recipe.interface).toBe('gui');

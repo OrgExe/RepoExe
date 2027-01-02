@@ -16,12 +16,12 @@ termux_step_configure() {
 	set -e
 	export SCCACHE_DISABLE=1
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CMAKE_PROCESSOR="aarch64"; TRIPLE="aarch64-linux-android24" ;;
 	  arm) CMAKE_PROCESSOR="armv7-a"; TRIPLE="armv7a-linux-androideabi24" ;;
 	  x86_64) CMAKE_PROCESSOR="x86_64"; TRIPLE="x86_64-linux-android24" ;;
 	  i686) CMAKE_PROCESSOR="i686"; TRIPLE="i686-linux-android24" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	export PKG_CONFIG_LIBDIR="${TERMUX_PREFIX}/lib/pkgconfig:${TERMUX_PREFIX}/share/pkgconfig"
 	cmake -B build -G Ninja \

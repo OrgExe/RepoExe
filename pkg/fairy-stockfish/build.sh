@@ -20,7 +20,7 @@ termux_step_make() {
 	NDK="${NDK:-/opt/android-ndk}"
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 	SF_ARCH="general-64"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24"; SF_ARCH="armv8" ;;
 	  arm) CLANG_PREFIX="armv7a-linux-androideabi24"; SF_ARCH="armv7-neon" ;;
 	  x86_64) CLANG_PREFIX="x86_64-linux-android24"; SF_ARCH="x86-64" ;;

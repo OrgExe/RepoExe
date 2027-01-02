@@ -21,12 +21,12 @@ termux_step_configure() {
 	  -DSDL2_LIBRARY="${TERMUX_PREFIX}/lib/libSDL2.so"
 	ninja -C host-build rdatawad
 
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
 	  arm) ANDROID_ABI="armeabi-v7a" ;;
 	  x86_64) ANDROID_ABI="x86_64" ;;
 	  i686) ANDROID_ABI="x86" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	cmake -S prboom2 -B build -G Ninja \
 	  -DCMAKE_TOOLCHAIN_FILE="${NDK:-/opt/android-ndk}/build/cmake/android.toolchain.cmake" \

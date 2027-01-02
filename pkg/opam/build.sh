@@ -18,12 +18,12 @@ termux_step_configure() {
 	mkdir -p "${TERMUX_PKG_HOSTBUILD_DIR}"
 
 	. "${REPO_ROOT:-.}/scripts/setup/ocaml.sh"
-	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TARGET_ARCH:-aarch64}"
+	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TERMUX_ARCH}"
 
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) HOST_TRIPLE="aarch64-linux-android" ;;
 	  x86_64) HOST_TRIPLE="x86_64-linux-android" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 
 	export PATH="${TERMUX_PKG_HOSTBUILD_DIR}/host-ocaml/bin:${PATH}"

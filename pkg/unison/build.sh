@@ -17,7 +17,7 @@ termux_step_configure() {
 	mkdir -p "${TERMUX_PKG_HOSTBUILD_DIR}/compat-lib"
 
 	. "${REPO_ROOT:-.}/scripts/setup/ocaml.sh"
-	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TARGET_ARCH:-aarch64}"
+	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TERMUX_ARCH}"
 
 	printf 'INPUT(-lc)\n' > "${TERMUX_PKG_HOSTBUILD_DIR}/compat-lib/libutil.so"
 	printf 'INPUT(-lc)\n' > "${TERMUX_PKG_HOSTBUILD_DIR}/compat-lib/libutil.a"

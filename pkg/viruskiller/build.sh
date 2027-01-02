@@ -25,12 +25,12 @@ termux_step_configure() {
 
 termux_step_make() {
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CXX_BIN="${NDK_BIN}/aarch64-linux-android24-clang++" ;;
 	  arm) CXX_BIN="${NDK_BIN}/armv7a-linux-androideabi24-clang++" ;;
 	  x86_64) CXX_BIN="${NDK_BIN}/x86_64-linux-android24-clang++" ;;
 	  i686) CXX_BIN="${NDK_BIN}/i686-linux-android24-clang++" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	PKG_CFLAGS="$(pkg-config --cflags sdl SDL_mixer SDL_image SDL_ttf SDL_net)"
 	PKG_LIBS="$(pkg-config --libs sdl SDL_mixer SDL_image SDL_ttf SDL_net)"

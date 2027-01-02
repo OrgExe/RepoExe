@@ -75,9 +75,9 @@ termux_step_configure() {
 	  cmake --build . -j"${NPROC}"
 	)
 
-	# Build host + cross OCaml via shared Termux-style helper (reads version/sha256 from pkg/ocaml/recipe.ts)
+	# Build host + cross OCaml via shared Termux-style helper (reads version/sha256 from pkg/ocaml/build.sh)
 	. "${REPO_ROOT:-.}/scripts/setup/ocaml.sh"
-	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TARGET_ARCH:-aarch64}"
+	repoexe_setup_ocaml "${TERMUX_PKG_HOSTBUILD_DIR}" "${TERMUX_ARCH}"
 
 	# Build host pcre2 (required by camlp5 8.05+ via opam pcre2 binding; not in builder image)
 	PCRE2_TAR="${TMPDIR:-/tmp}/pcre2-10.47.tar.gz"

@@ -14,7 +14,14 @@ export interface TermuxRunnerOptions {
 }
 
 const TERMUX_RUN_SCRIPT = `
-set -euo pipefail
+set -eo pipefail
+
+export CFLAGS="\${CFLAGS:-}"
+export CXXFLAGS="\${CXXFLAGS:-}"
+export LDFLAGS="\${LDFLAGS:-}"
+export CPPFLAGS="\${CPPFLAGS:-}"
+# Prevent GNU Make's implicit $(TARGET_ARCH) rule from passing the arch name as a filename to clang
+unset TARGET_ARCH
 
 PKG_DIR="$1"
 BUILD_SH="$PKG_DIR/build.sh"
@@ -115,11 +122,17 @@ termux_step_post_get_source
 
 cd "$TERMUX_PKG_BUILDDIR"
 termux_step_pre_configure
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_configure
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_post_configure
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_make
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_post_make
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_make_install
+cd "$TERMUX_PKG_BUILDDIR"
 termux_step_post_make_install
 
 # Apply TERMUX_PKG_RM_AFTER_INSTALL if declared

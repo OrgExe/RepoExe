@@ -15,12 +15,12 @@ termux_step_configure() {
 
 termux_step_make() {
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CC_BIN="${NDK_BIN}/aarch64-linux-android24-clang" ;;
 	  arm) CC_BIN="${NDK_BIN}/armv7a-linux-androideabi24-clang" ;;
 	  x86_64) CC_BIN="${NDK_BIN}/x86_64-linux-android24-clang" ;;
 	  i686) CC_BIN="${NDK_BIN}/i686-linux-android24-clang" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	SDL_CFLAGS="$(pkg-config --cflags sdl2 SDL2_image SDL2_mixer 2>/dev/null || echo "-I${TERMUX_PREFIX}/include/SDL2 -D_REENTRANT")"
 	SDL_LIBS="$(pkg-config --libs sdl2 SDL2_image SDL2_mixer 2>/dev/null || echo "-L${TERMUX_PREFIX}/lib -lSDL2 -lSDL2_image -lSDL2_mixer")"

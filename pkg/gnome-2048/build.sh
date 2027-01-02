@@ -34,12 +34,12 @@ termux_step_configure() {
 	if [ -n "${TMPDIR}" ] && [ -f "${TMPDIR}/meson-cross.ini" ]; then
 	  CROSS_FILE="${TMPDIR}/meson-cross.ini"
 	fi
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) RUST_TARGET="aarch64-linux-android" ;;
 	  arm) RUST_TARGET="armv7-linux-androideabi" ;;
 	  x86_64) RUST_TARGET="x86_64-linux-android" ;;
 	  i686) RUST_TARGET="i686-linux-android" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	RUST_CROSS="${TMPDIR:-/tmp}/rust-cross.ini"
 	printf '[binaries]
@@ -57,7 +57,7 @@ termux_step_configure() {
 termux_step_make() {
 	export XDG_DATA_DIRS="${TERMUX_PREFIX}/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64)
 	    RUST_TARGET="aarch64-linux-android"
 	    export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${NDK_BIN}/aarch64-linux-android24-clang"
@@ -78,7 +78,7 @@ termux_step_make() {
 	    export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="${NDK_BIN}/i686-linux-android24-clang"
 	    export CC_i686_linux_android="${NDK_BIN}/i686-linux-android24-clang"
 	    ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	export CARGO_BUILD_TARGET="${RUST_TARGET}"
 	export PKG_CONFIG_ALLOW_CROSS=1

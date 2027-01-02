@@ -16,12 +16,12 @@ termux_step_configure() {
 termux_step_make() {
 	set -e
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) TRIPLE="aarch64-linux-android24" ;;
 	  arm) TRIPLE="armv7a-linux-androideabi24" ;;
 	  x86_64) TRIPLE="x86_64-linux-android24" ;;
 	  i686) TRIPLE="i686-linux-android24" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	CXX="${NDK_BIN}/${TRIPLE}-clang++"
 	mkdir -p build_games

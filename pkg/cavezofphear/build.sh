@@ -13,7 +13,7 @@ TERMUX_PKG_BUILD_IN_SRC=true
 termux_step_configure() {
 	NDK="${NDK:-/opt/android-ndk}"
 	ANDROID_ABI="arm64-v8a"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
 	  arm) ANDROID_ABI="armeabi-v7a" ;;
 	  x86_64) ANDROID_ABI="x86_64" ;;

@@ -14,7 +14,7 @@ termux_step_configure() {
 	export SCCACHE_DISABLE=1
 	sed -i '/^[[:space:]]*-D_XOPEN_SOURCE=600$/d' src/Makefile.in
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64)
 	    HOST_TRIPLET="aarch64-linux-android"
 	    CC="${NDK_BIN}/aarch64-linux-android24-clang"
@@ -31,7 +31,7 @@ termux_step_configure() {
 	    HOST_TRIPLET="i686-linux-android"
 	    CC="${NDK_BIN}/i686-linux-android24-clang"
 	    ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	export CC
 	export AR="${NDK_BIN}/llvm-ar"

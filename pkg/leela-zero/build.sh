@@ -13,7 +13,7 @@ TERMUX_PKG_BUILD_IN_SRC=true
 
 termux_step_configure() {
 	sed -i 's/-march=native//g; /add_subdirectory.*gtest/d; s/CMAKE_CXX_STANDARD 14/CMAKE_CXX_STANDARD 17/g; s/-std=c++14/-std=c++17/g' CMakeLists.txt
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
 	  arm) ANDROID_ABI="armeabi-v7a" ;;
 	  x86_64) ANDROID_ABI="x86_64" ;;

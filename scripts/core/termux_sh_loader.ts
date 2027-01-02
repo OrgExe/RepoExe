@@ -316,8 +316,22 @@ export function loadTermuxBuildSh(
     throw new Error(`Unsupported primary architecture '${primaryArch}' for package '${pkgName}'`);
   }
 
-  const srcUrl =
-    vars.TERMUX_PKG_SRCURL || (arrays.TERMUX_PKG_SRCURL && arrays.TERMUX_PKG_SRCURL[0]) || null;
+  const normalizeTermuxSrcUrl = (u: string): string => {
+    const trimmed = u.trim();
+    const isGit = trimmed.startsWith('git+');
+    const clean = isGit ? trimmed.slice(4) : trimmed;
+    const gitBranch = (vars.TERMUX_PKG_GIT_BRANCH || '').trim();
+    if (isGit && gitBranch && !clean.includes('#')) {
+      return `${clean}#${gitBranch}`;
+    }
+    return clean;
+  };
+  const rawSrcUrls = (
+    arrays.TERMUX_PKG_SRCURL || (vars.TERMUX_PKG_SRCURL ? [vars.TERMUX_PKG_SRCURL] : [])
+  )
+    .map(normalizeTermuxSrcUrl)
+    .filter(Boolean);
+  const srcUrl = rawSrcUrls[0] || null;
   const sha256 =
     vars.TERMUX_PKG_SHA256 || (arrays.TERMUX_PKG_SHA256 && arrays.TERMUX_PKG_SHA256[0]) || null;
 
@@ -366,7 +380,7 @@ export function loadTermuxBuildSh(
     tags: extras.tags,
     build_system: detectBuildSystem(vars, functions),
     source: srcUrl,
-    sources: arrays.TERMUX_PKG_SRCURL || (srcUrl ? [srcUrl] : []),
+    sources: rawSrcUrls,
     mirrors: extras.mirrors || [],
     sha256: sha256 && sha256 !== 'SKIP_CHECKSUM' ? sha256 : null,
     formats: extras.formats || ['apt'],

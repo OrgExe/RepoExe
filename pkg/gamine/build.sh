@@ -18,12 +18,12 @@ termux_step_configure() {
 termux_step_make() {
 	export SCCACHE_DISABLE=1
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CC="${NDK_BIN}/aarch64-linux-android24-clang" ;;
 	  arm)           CC="${NDK_BIN}/armv7a-linux-androideabi24-clang" ;;
 	  x86_64)        CC="${NDK_BIN}/x86_64-linux-android24-clang" ;;
 	  i686)          CC="${NDK_BIN}/i686-linux-android24-clang" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	make -j4 \
 	  CC="${CC}" \

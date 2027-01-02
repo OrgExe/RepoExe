@@ -23,7 +23,7 @@ termux_step_pre_configure() {
 termux_step_configure() {
 	NDK="${NDK:-/opt/android-ndk}"
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	ARCH_SEL="${TARGET_ARCH:-aarch64}"
+	ARCH_SEL="${TERMUX_ARCH}"
 	unset TARGET_ARCH
 	case "${ARCH_SEL}" in
 	  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24"; HOST_TRIPLE="aarch64-linux-android" ;;
@@ -43,12 +43,12 @@ termux_step_configure() {
 termux_step_make() {
 	NDK="${NDK:-/opt/android-ndk}"
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24" ;;
 	  arm) CLANG_PREFIX="armv7a-linux-androideabi24" ;;
 	  x86_64) CLANG_PREFIX="x86_64-linux-android24" ;;
 	  i686) CLANG_PREFIX="i686-linux-android24" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	cat <<'EOF' > android_privdrop_stub.c
 #include <sys/types.h>

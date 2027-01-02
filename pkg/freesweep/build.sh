@@ -38,7 +38,7 @@ termux_step_configure() {
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 	TARGET_TUPLE="aarch64-linux-android"
 	CLANG_PREFIX="aarch64-linux-android24"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) TARGET_TUPLE="aarch64-unknown-linux-gnu"; CLANG_PREFIX="aarch64-linux-android24" ;;
 	  arm) TARGET_TUPLE="arm-unknown-linux-gnueabi"; CLANG_PREFIX="armv7a-linux-androideabi24" ;;
 	  x86_64) TARGET_TUPLE="x86_64-unknown-linux-gnu"; CLANG_PREFIX="x86_64-linux-android24" ;;

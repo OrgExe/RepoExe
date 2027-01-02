@@ -2,7 +2,7 @@
 # Termux-style reusable host OPAM setup helper for RepoExe recipes.
 # Downloads the pinned upstream prebuilt opam binary (x86_64-linux) instead of
 # compiling opam from source. Automatically reads OPAM_VERSION from
-# pkg/opam/recipe.ts (unless already set via environment).
+# pkg/opam/build.sh (unless already set via environment).
 #
 # Usage:
 #   . "${REPO_ROOT:-.}/scripts/setup/opam.sh"
@@ -14,7 +14,7 @@
 repoexe_resolve_opam_meta() {
   _repo_root="${REPO_ROOT:-$(pwd)}"
   if [ -z "${OPAM_VERSION:-}" ]; then
-    _ver="$(bun -e "import r from '${_repo_root}/pkg/opam/recipe.ts'; console.log(r.version);")"
+    _ver="$(sed -n 's/^[[:space:]]*TERMUX_PKG_VERSION="\?\([^"]*\)"\?.*/\1/p' "${_repo_root}/pkg/opam/build.sh" | head -n1)"
     OPAM_VERSION="${_ver}"
     export OPAM_VERSION
   fi

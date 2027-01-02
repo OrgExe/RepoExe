@@ -12,7 +12,7 @@ TERMUX_PKG_BUILD_IN_SRC=true
 
 termux_step_configure() {
 	NDK_BIN="${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64)
 	    HOST_TRIPLE="aarch64-linux-android"
 	    CC_BIN="${NDK_BIN}/aarch64-linux-android24-clang"
@@ -29,7 +29,7 @@ termux_step_configure() {
 	    HOST_TRIPLE="i686-linux-android"
 	    CC_BIN="${NDK_BIN}/i686-linux-android24-clang"
 	    ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	autoreconf -fi
 	CC="${CC_BIN}" \

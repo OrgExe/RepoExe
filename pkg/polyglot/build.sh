@@ -16,7 +16,7 @@ termux_step_pre_configure() {
 termux_step_configure() {
 	NDK="${NDK:-/opt/android-ndk}"
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	ARCH_SEL="${TARGET_ARCH:-aarch64}"
+	ARCH_SEL="${TERMUX_ARCH}"
 	unset TARGET_ARCH
 	case "${ARCH_SEL}" in
 	  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24"; HOST_TRIPLE="aarch64-linux-android" ;;

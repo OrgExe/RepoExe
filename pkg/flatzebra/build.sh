@@ -12,12 +12,12 @@ TERMUX_PKG_BUILD_IN_SRC=true
 termux_step_configure() {
 	NDK="${NDK:-/opt/android-ndk}"
 	NDK_BIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-	case "${TARGET_ARCH:-aarch64}" in
+	case "${TERMUX_ARCH}" in
 	  aarch64|arm64) CLANG_PREFIX="aarch64-linux-android24"; HOST_TRIPLE="aarch64-linux-android" ;;
 	  arm) CLANG_PREFIX="armv7a-linux-androideabi24"; HOST_TRIPLE="arm-linux-androideabi" ;;
 	  x86_64) CLANG_PREFIX="x86_64-linux-android24"; HOST_TRIPLE="x86_64-linux-android" ;;
 	  i686) CLANG_PREFIX="i686-linux-android24"; HOST_TRIPLE="i686-linux-android" ;;
-	  *) echo "Unsupported TARGET_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
+	  *) echo "Unsupported TERMUX_ARCH: ${TERMUX_ARCH}" >&2; exit 1 ;;
 	esac
 	export CC="${NDK_BIN}/${CLANG_PREFIX}-clang"
 	export CXX="${NDK_BIN}/${CLANG_PREFIX}-clang++"
@@ -31,7 +31,7 @@ termux_step_configure() {
 	export CONFIG_SHELL=/bin/bash
 	BUILD_TRIPLE="$(sh ./config.guess 2>/dev/null || echo x86_64-linux-gnu)"
 	bash ./configure --build="${BUILD_TRIPLE}" --host="${HOST_TRIPLE}" --prefix="${TERMUX_PREFIX}" --enable-shared --disable-static
-	if [ "${TARGET_ARCH:-}" = "arm" ]; then
+	if [ "${TERMUX_ARCH}" = "arm" ]; then
 	  RT_LIB="$("${CXX}" -print-libgcc-file-name)"
 	  sed -i "s|-l:libunwind.a|-l:libunwind.a ${RT_LIB}|g" libtool
 	fi

@@ -1,9 +1,8 @@
 name: Package Updates
 
 on:
-  # Temporarily disabled during Termux build.sh migration
-  # schedule:
-  #   - cron: '0 */6 * * *'
+  schedule:
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 concurrency:

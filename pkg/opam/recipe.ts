@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'opam',
   version: '2.6.1',
-  revision: 1,
+  revision: 2,
   arch: ['aarch64', 'x86_64'],
   section: 'devel',
   interface: 'cli',
@@ -12,8 +12,8 @@ export default defineRecipe({
   homepage: 'https://opam.ocaml.org/',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  deps: ['curl', 'git', 'libc++', 'ocaml', 'patch', 'tar', 'unzip'],
-  recommends: ['bzip2', 'm4', 'make', 'rsync', 'xz-utils'],
+  deps: ['libc++', 'ocaml', 'unzip'],
+  recommends: ['bzip2', 'curl', 'git', 'm4', 'make', 'patch', 'rsync', 'tar', 'xz-utils'],
   source: 'https://github.com/ocaml/opam/releases/download/{version}/opam-full-{version}.tar.gz',
   sha256: 'ebbaffa4192e69d612d2c1a5fc5a15b32730322d7e34bc4456ad4076bb987007',
   phases: {
@@ -38,6 +38,7 @@ export PATH="\${HOSTBUILD_DIR}/host-ocaml/bin:\${PATH}"
   --host="\${HOST_TRIPLE}" \\
   --mandir="\${PREFIX}/share/man" \\
   --with-vendored-deps \\
+  --disable-static \\
   MAKE=make
 `,
     make: `set -e

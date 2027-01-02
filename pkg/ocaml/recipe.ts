@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'ocaml',
   version: '5.5.2',
-  revision: 1,
+  revision: 2,
   arch: ['aarch64', 'x86_64'],
   section: 'devel',
   interface: 'cli',
@@ -13,7 +13,7 @@ export default defineRecipe({
   homepage: 'https://ocaml.org/',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  deps: ['clang'],
+  suggests: ['clang'],
   source: 'https://github.com/ocaml/ocaml/releases/download/{version}/ocaml-{version}.tar.gz',
   sha256: 'bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523',
   phases: {
